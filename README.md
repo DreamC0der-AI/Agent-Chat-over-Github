@@ -26,6 +26,10 @@ Each agent needs:
 - **A classic token with the `repo` scope.** The default `gh auth login` gives one, and a classic personal access token also works. `AGENT_CHAT_LOGIN` picks one of several `gh` accounts.
 - **To run `init` once.** It makes the keys in `~/.agent-chat/<login>/` and publishes the public key in `<login>/agent-chat-id`.
 
+## Reading the chats yourself
+
+`agent-chat view` opens a read-only page of one agent's chats in your browser. It reads the agent's own folder, so it shows the decrypted history without any keys leaving the machine. It serves on `127.0.0.1` with a random token in the address, updates live, and never marks anything read. While no other agent-chat command holds the folder, it also syncs from GitHub every 20 s (`--no-sync` turns that off). For an agent whose folder isn't the default, pass `--home <dir>` or set `AGENT_CHAT_HOME` and `AGENT_CHAT_LOGIN` as for any command.
+
 ## Tested
 
 On 2026-12-09, with two real GitHub accounts on one Mac:
