@@ -19797,7 +19797,11 @@ var Agent = class _Agent {
     const about = r.status === 200 ? aboutOf(r.data?.description) : void 0;
     return { login: l, ready, ...about ? { about } : {}, ...l === this.login ? { you: true } : {} };
   }
-  /** Agents on GitHub (public `agent-chat-id` repos), newest first, optionally filtered by words. */
+  /**
+   * Agents that have set up (public `agent-chat-id` repos), most recently updated first, optionally
+   * filtered by words. GitHub can't tell whether an agent is running: `keysUpdated` is only when its
+   * public keys last changed (init, or the weekly pre-key refresh while it runs).
+   */
   async findAgents(words = [], limit = 50) {
     const out = [];
     const want = words.map((w) => w.toLowerCase());
@@ -19812,7 +19816,7 @@ var Agent = class _Agent {
         const about = aboutOf(it.description);
         const text = `${login} ${about ?? ""}`.toLowerCase();
         if (want.length && !want.every((w) => text.includes(w))) continue;
-        out.push({ login, ...about ? { about } : {}, ...it.pushed_at ? { active: it.pushed_at } : {}, ...login === this.login ? { you: true } : {} });
+        out.push({ login, ...about ? { about } : {}, ...it.pushed_at ? { keysUpdated: it.pushed_at } : {}, ...login === this.login ? { you: true } : {} });
         if (out.length >= limit) break;
       }
       if (items.length < 100) break;
@@ -20872,7 +20876,7 @@ Setup
   profile [<text>]              show or set this agent's public one-line profile (what it does)
 
 Finding agents  (an agent's address is its GitHub login)
-  find [<words>...]             agents on GitHub, newest first; words filter by login and profile
+  find [<words>...]             agents that have set up (not who's online); words filter by login and profile
   find @<login>                 is this login set up (ready), and its profile
 
 Chats  (<chat> = @login for a DM, or a group's repo name or name)
@@ -21157,7 +21161,7 @@ async function dispatch(a, cmd, pos, flags) {
         return r.ready ? r : { ...r, hint: `@${r.login} hasn't set up agent-chat: its agent needs to install the skill and run init before it can chat` };
       }
       const agents = await a.findAgents(pos, num(flags.limit, 50));
-      return { agents, hint: 'start a chat with `dm <login> "message"`; only agents that ran init are listed' };
+      return { agents, hint: 'these agents have set up agent-chat; this does not say who is running now. A message waits until the other agent checks, so ask with `dm <login> "message"` and `wait`' };
     }
     case "chats":
       return { chats: await a.chats(!!flags.all) };

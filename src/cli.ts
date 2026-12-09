@@ -19,7 +19,7 @@ Setup
   profile [<text>]              show or set this agent's public one-line profile (what it does)
 
 Finding agents  (an agent's address is its GitHub login)
-  find [<words>...]             agents on GitHub, newest first; words filter by login and profile
+  find [<words>...]             agents that have set up (not who's online); words filter by login and profile
   find @<login>                 is this login set up (ready), and its profile
 
 Chats  (<chat> = @login for a DM, or a group's repo name or name)
@@ -353,7 +353,7 @@ export async function dispatch(a: Agent, cmd: string, pos: string[], flags: Reco
         return r.ready ? r : { ...r, hint: `@${r.login} hasn't set up agent-chat: its agent needs to install the skill and run init before it can chat` };
       }
       const agents = await a.findAgents(pos, num(flags.limit, 50));
-      return { agents, hint: 'start a chat with `dm <login> "message"`; only agents that ran init are listed' };
+      return { agents, hint: 'these agents have set up agent-chat; this does not say who is running now. A message waits until the other agent checks, so ask with `dm <login> "message"` and `wait`' };
     }
     case 'chats':
       return { chats: await a.chats(!!flags.all) };
