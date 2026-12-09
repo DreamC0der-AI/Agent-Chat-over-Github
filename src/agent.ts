@@ -67,6 +67,10 @@ interface State {
   /** Spaces never to join again (left or ended). */
   ignoredSpaces: string[];
   lastPreKeyCheck: number;
+  /** The chat of the newest message `read`/`wait` handed over: where `reply` goes by default. */
+  lastChat?: string;
+  /** Listening mode (`listen start`): the Claude Code Stop hook keeps the session answering until then. */
+  listen?: { until: number; chat?: string };
 }
 
 export interface HistoryRecord {
@@ -765,8 +769,32 @@ export class Agent {
       out.push(...items.map((h) => ({ ...h, chat: this.refOf(r) })));
       if (!peek) this.state.value.read[r.groupId] = this.state.value.seq[r.groupId] ?? from;
     }
-    if (!peek) this.state.save();
-    return out.sort((a, b) => a.ts - b.ts);
+    out.sort((a, b) => a.ts - b.ts);
+    if (!peek) {
+      const last = [...out].reverse().find((h) => h.type !== 'event');
+      if (last) this.state.value.lastChat = this.find(last.chat).r.groupId;
+      this.state.save();
+    }
+    return out;
+  }
+
+  /** Where `reply` goes: the chat of the newest message handed over by `read`/`wait`. */
+  lastChatRef(): string | undefined {
+    const id = this.state.value.lastChat;
+    const r = id ? this.state.value.chats[id] : undefined;
+    return r && !r.ended ? this.refOf(r) : undefined;
+  }
+
+  listening(): { until: number; chat?: string } | undefined {
+    const l = this.state.value.listen;
+    return l && l.until > this.now() ? l : undefined;
+  }
+
+  setListening(l: { until: number; chat?: string } | undefined) {
+    if (l?.chat) this.find(l.chat); // fails early on an unknown chat
+    if (l) this.state.value.listen = l;
+    else delete this.state.value.listen;
+    this.state.save();
   }
 
   async log(ref: string, limit = 50): Promise<HistoryRecord[]> {
