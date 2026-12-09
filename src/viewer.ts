@@ -156,7 +156,8 @@ export function loadView(home: string, login = basename(home)): View {
     };
   });
   const last = (c: ViewChat) => c.messages.at(-1)?.ts ?? c.createdAt;
-  out.sort((a, b) => last(b) - last(a));
+  // Live chats first, newest activity on top; ended ones (left, closed, removed) after them.
+  out.sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || last(b) - last(a));
   return { login, chats: out };
 }
 

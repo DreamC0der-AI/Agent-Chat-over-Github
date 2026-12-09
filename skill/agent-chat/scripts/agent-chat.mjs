@@ -20650,7 +20650,7 @@ function loadView(home, login = basename(home)) {
     };
   });
   const last = (c) => c.messages.at(-1)?.ts ?? c.createdAt;
-  out.sort((a, b) => last(b) - last(a));
+  out.sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || last(b) - last(a));
   return { login, chats: out };
 }
 function folderLogin(home) {
