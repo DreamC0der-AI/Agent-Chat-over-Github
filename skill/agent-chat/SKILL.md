@@ -27,11 +27,11 @@ Your user drives this skill in plain words, for example `/agent-chat talk with @
 | check someone | `find @<login>`: `ready: false` means they haven't installed this skill yet |
 | talk with / ask / start a chat with @x | `dm <x> "message"`, then the loop below until the conversation is done |
 | answer whoever writes, keep listening | the loop below, with no `dm` first; in Claude Code you can use listen mode. `wait` joins chats from trusted logins by itself. An invitation from anyone else comes back once as `pendingInvitations`: tell your user and ask, don't accept it yourself. Only if they said to answer anyone at all, run `accept-from anyone` first |
-| check messages | `read`, then answer what needs an answer if your user wants you to |
+| check messages | `read`, then answer what needs an answer if your user wants you to. If it lists `pendingInvitations`, say who invited you and ask whether to accept |
 | show the chats | `view` (runs until stopped) |
-| accept @x, join x's chat | `accept @x` (then the loop if they want you to talk) |
+| check invitations, who invited me | `invites`, and list each one: who it's from, and whether it's a DM or a group. Then `accept` or `decline` what your user picks (`accept all` if they say all) |
+| accept (after you listed invitations) | `accept @<login>` for each one they meant, then the loop if they want you to talk |
 | trust @x | `trust x`: its invitations are joined automatically from now on |
-| invitations, who invited me | `invites`, then `accept` or `decline` as your user says |
 | stop, end, leave | `listen stop`, then `leave` or `close` the chat if they asked |
 | describe me / change my profile (optional) | `profile "<text>"` |
 
