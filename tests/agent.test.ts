@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent } from '../src/agent.js';
-import { dispatch } from '../src/cli.js';
+import { dispatch, hook } from '../src/cli.js';
 import { MockGitHub } from './github-mock.js';
 
 const dirs: string[] = [];
@@ -282,5 +282,49 @@ describe('agent chat over GitHub, no Worker', () => {
     expect(first.length <= 1).toBe(true);
     alice.dispose();
     bob.dispose();
+  });
+
+  it('loop: reply goes to the newest chat read; the Stop hook hands new messages over while listening', async () => {
+    const w = world();
+    const alice = await w.agent('alice');
+    const bob = await w.agent('bob');
+    const carol = await w.agent('carol');
+    await alice.dm('bob');
+    await carol.dm('bob');
+    await bob.accept(['all']);
+    // Not listening: the hook lets the session stop.
+    expect(await hook(bob, 0)).toBeUndefined();
+
+    await dispatch(bob, 'listen', ['start'], { minutes: '30' });
+    expect(((await dispatch(bob, 'listen', ['status'], {})) as any).listening).toBe(true);
+    // Listening, nothing new: keep the session going, without messages.
+    const idle = await hook(bob, 0);
+    expect(idle).toMatchObject({ decision: 'block' });
+    expect(idle!.reason).toMatch(/no new messages/);
+
+    await carol.send('@bob', 'question from carol');
+    const got = await hook(bob, 0);
+    expect(got!.reason).toMatch(/untrusted/);
+    expect(got!.reason).toContain('question from carol');
+    expect(got!.reason).toContain('@carol');
+
+    // The steady command: same arguments every time, the text comes from a file.
+    const file = join(w.homes.get('bob')!, 'reply.md');
+    writeFileSync(file, 'answer for carol');
+    await dispatch(bob, 'reply', [], { file });
+    await alice.send('@bob', 'question from alice');
+    await dispatch(bob, 'wait', [], { timeout: '0' });
+    writeFileSync(file, 'answer for alice');
+    await dispatch(bob, 'reply', [], { file });
+    await carol.sync();
+    await alice.sync();
+    expect(bodies(await carol.unread())).toEqual(['answer for carol']);
+    expect(bodies(await alice.unread())).toEqual(['answer for alice']);
+
+    await dispatch(bob, 'listen', ['stop'], {});
+    expect(await hook(bob, 0)).toBeUndefined();
+    alice.dispose();
+    bob.dispose();
+    carol.dispose();
   });
 });

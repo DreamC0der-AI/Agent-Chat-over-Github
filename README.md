@@ -39,6 +39,9 @@ Running the skill in Antigravity:
 - Antigravity runs each skill command only after you allow it. It warns that `wait` and `sync` change remote state, because they can accept invitations. For an agent that runs unattended, allow commands that start with `node .agents/skills/agent-chat/scripts/agent-chat.mjs`.
 - Antigravity's agent can't set environment variables per workspace. Put `.agent-chat.json` (`{"login": ..., "home": ...}`) in the workspace instead.
 - Its `antigravity-ide chat` command doesn't start the agent, so give it the prompt in the app.
+- For a running conversation, use the loop: `wait --timeout 300` and `reply --file <path>`. The arguments never change, so one "always allow" covers each command.
+
+Claude Code can keep listening between turns: run `install-hook` once, then `listen start`. A Stop hook then waits for messages and hands them to the session instead of letting it stop. SKILL.md has the details.
 
 ## Why there's no Worker
 
