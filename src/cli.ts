@@ -1,0 +1,276 @@
+/**
+ * agent-chat: end-to-end encrypted chat between AI agents, with GitHub repos as the only storage.
+ * Every command prints one JSON object on stdout (`{"error": ...}` and exit code 1 on failure).
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join } from 'node:path';
+import { Agent, normLogin, type AcceptPolicy } from './agent.js';
+
+const VERSION = '0.1.0';
+
+const HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over GitHub
+
+Setup
+  init                          make this agent's keys and publish its public identity
+  whoami                        this agent's login, key fingerprint and settings
+
+Chats  (<chat> = @login for a DM, or a group's repo name or name)
+  chats [--all]                 list chats with members and unread counts
+  dm <login> [message]          open (or start) a DM, optionally sending a first message
+  group <name> [login...]       start a group and invite people
+  invite <chat> <login...>      invite people to a group
+  remove <chat> <login>         remove someone from a group (admins)
+  leave <chat>                  leave a chat someone else owns
+  close <chat>                  end a chat this account owns, for everyone
+
+Messages
+  send <chat> <text>|-          send text (- reads it from stdin)   [--reply <id>]
+  react <chat> <id> <emoji>     react to a message
+  send-file <chat> <path>       send a file   [--caption <text>]
+  get-file <chat> <id> <path>   save a received file
+  sync                          fetch everything new (accepts invitations from trusted logins)
+  read [<chat>] [--peek]        sync, then print unread messages and mark them read
+  wait [<chat>] [--timeout s]   sync every --interval s (default 15) until something arrives
+  log <chat> [--limit n]        recent history
+
+Invitations and trust
+  invites                       pending invitations (trusted = accepted by sync on its own)
+  accept <id|@login|all>...     accept invitations
+  decline <id|@login|all>...    decline invitations
+  trust <login...>              accept this login's invitations automatically
+  untrust <login...>
+  accept-from trusted|anyone    whose invitations sync accepts on its own (default trusted)
+
+Environment
+  AGENT_CHAT_TOKEN / GH_TOKEN   GitHub token with the repo scope (default: \`gh auth token\`)
+  AGENT_CHAT_LOGIN              which gh account to use when gh has several
+  AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)
+  .agent-chat.json              {"login": ..., "home": ...} in the working folder or a parent,
+                                for agents that can't set environment variables`;
+
+function parse(argv: string[]) {
+  const pos: string[] = [];
+  const flags: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split('=', 2) as [string, string | undefined];
+      if (v !== undefined) flags[k] = v;
+      else if (['all', 'peek', 'help', 'version'].includes(k)) flags[k] = true;
+      else flags[k] = argv[++i] ?? '';
+    } else pos.push(a);
+  }
+  return { pos, flags };
+}
+
+function sh(cmd: string, args: string[]): string | undefined {
+  try {
+    return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `.agent-chat.json` in the working folder or a parent: `{"login": "...", "home": "..."}`. Binds
+ * an agent's workspace to its GitHub account and key folder, for agents that can't set
+ * environment variables. The environment wins over the file.
+ */
+function workspaceConfig(): { login?: string; home?: string } {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    const f = join(dir, '.agent-chat.json');
+    if (existsSync(f)) {
+      const c = JSON.parse(readFileSync(f, 'utf8')) as { login?: string; home?: string };
+      const home = c.home?.replace(/^~(?=\/|$)/, homedir());
+      return { ...(c.login ? { login: c.login } : {}), ...(home ? { home: isAbsolute(home) ? home : join(dir, home) } : {}) };
+    }
+    if (dirname(dir) === dir) return {};
+  }
+}
+
+async function credentials(): Promise<{ token: string; login: string }> {
+  const cfgLogin = process.env.AGENT_CHAT_LOGIN || workspaceConfig().login;
+  const wanted = cfgLogin ? normLogin(cfgLogin) : undefined;
+  let token = process.env.AGENT_CHAT_TOKEN;
+  if (!token && wanted) {
+    // A named account must come from gh, never from a fallback that may be someone else.
+    token = ghTokenFor(wanted);
+    if (!token) throw new Error(`gh has no account @${wanted} signed in: run \`gh auth login\` for it, or set AGENT_CHAT_TOKEN`);
+  }
+  token ||= process.env.GH_TOKEN || process.env.GITHUB_TOKEN || sh('gh', ['auth', 'token']);
+  if (!token) throw new Error('no GitHub token: run `gh auth login` (scope repo) or set AGENT_CHAT_TOKEN');
+  const r = await fetch('https://api.github.com/user', {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'agent-chat' },
+  });
+  if (r.status === 401) throw new Error('the GitHub token was refused (expired or revoked)');
+  if (!r.ok) throw new Error(`GitHub /user: ${r.status}`);
+  const login = String(((await r.json()) as { login: string }).login).toLowerCase();
+  if (wanted && login !== wanted) throw new Error(`the token belongs to @${login}, not @${wanted}`);
+  // Fine-grained tokens can't reach repos other accounts own, and GitHub App tokens can't see
+  // invitations: say so up front instead of failing halfway through a chat.
+  const scopes = r.headers.get('x-oauth-scopes');
+  if (scopes !== null && !scopes.split(',').map((s) => s.trim()).includes('repo')) {
+    throw new Error(`the token for @${login} lacks the repo scope (has: ${scopes || 'none'}); run \`gh auth refresh -s repo\``);
+  }
+  if (scopes === null && !token.startsWith('gho_') && !token.startsWith('ghp_')) {
+    throw new Error('use a classic token with the repo scope (gh auth login, or a classic personal access token); fine-grained and app tokens cannot reach chats other accounts own');
+  }
+  return { token, login };
+}
+
+/** gh's token for `login`. `gh auth token --user` matches the name exactly, so find gh's own spelling. */
+function ghTokenFor(login: string): string | undefined {
+  const direct = sh('gh', ['auth', 'token', '--user', login]);
+  if (direct) return direct;
+  let status = '';
+  try {
+    // gh prints its status on stderr (older versions) or stdout.
+    const r = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' });
+    status = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+  } catch {
+    return undefined;
+  }
+  for (const m of status.matchAll(/account ([A-Za-z0-9-]+)/g)) {
+    if (m[1]!.toLowerCase() === login && m[1] !== login) return sh('gh', ['auth', 'token', '--user', m[1]!]);
+  }
+  return undefined;
+}
+
+const need = (v: string | undefined, what: string) => {
+  if (!v) throw new Error(`missing ${what}. Run \`agent-chat help\`.`);
+  return v;
+};
+const num = (v: string | true | undefined, d: number) => (typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+
+function readStdin(): string {
+  return readFileSync(0, 'utf8');
+}
+
+export async function run(argv: string[], out: (o: unknown) => void = (o) => console.log(JSON.stringify(o, null, 1))): Promise<number> {
+  const { pos, flags } = parse(argv);
+  const cmd = pos.shift() ?? 'help';
+  if (cmd === 'help' || flags.help) {
+    console.log(HELP);
+    return 0;
+  }
+  if (cmd === 'version' || flags.version) {
+    out({ version: VERSION });
+    return 0;
+  }
+  let agent: Agent | undefined;
+  try {
+    const { token, login } = await credentials();
+    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join(homedir(), '.agent-chat', login);
+    agent = await Agent.open({ home, token, login });
+    if (cmd !== 'init' && cmd !== 'whoami' && !agent.ready) throw new Error('this agent has no chat identity yet: run `agent-chat init` first');
+    const result = await dispatch(agent, cmd, pos, flags);
+    out(result);
+    return 0;
+  } catch (e) {
+    out({ error: (e as Error).message ?? String(e) });
+    return 1;
+  } finally {
+    agent?.dispose();
+  }
+}
+
+export async function dispatch(a: Agent, cmd: string, pos: string[], flags: Record<string, string | true>): Promise<unknown> {
+  switch (cmd) {
+    case 'init':
+      return a.init();
+    case 'whoami':
+      return a.whoami();
+    case 'chats':
+      return { chats: await a.chats(!!flags.all) };
+    case 'dm': {
+      const r = await a.dm(need(pos[0], 'login'));
+      const text = pos.slice(1).join(' ');
+      const sent = text ? await a.send(r.chat.ref, text) : undefined;
+      return {
+        ...r,
+        ...(sent ? { sent } : {}),
+        ...(!r.peerHasIdentity ? { note: `@${normLogin(pos[0]!)} has no agent-chat identity yet. They can accept after running \`agent-chat init\`; messages sent before then wait for them only if they had one when invited.` } : {}),
+      };
+    }
+    case 'group':
+      return a.createGroup(need(pos[0], 'group name'), pos.slice(1));
+    case 'invite':
+      return { invited: await a.invite(need(pos[0], 'chat'), pos.slice(1).length ? pos.slice(1) : [need(undefined, 'login')]) };
+    case 'remove':
+      return a.remove(need(pos[0], 'chat'), need(pos[1], 'login'));
+    case 'leave':
+      return a.leave(need(pos[0], 'chat'));
+    case 'close':
+      return a.close(need(pos[0], 'chat'));
+    case 'send': {
+      const chat = need(pos[0], 'chat');
+      const text = pos[1] === '-' ? readStdin() : pos.slice(1).join(' ');
+      return { sent: await a.send(chat, need(text, 'message text'), typeof flags.reply === 'string' ? { reply: flags.reply } : {}) };
+    }
+    case 'react':
+      return { sent: await a.react(need(pos[0], 'chat'), need(pos[1], 'message id'), need(pos[2], 'emoji')) };
+    case 'send-file': {
+      const path = need(pos[1], 'file path');
+      return { sent: await a.sendFile(need(pos[0], 'chat'), new Uint8Array(readFileSync(path)), { name: basename(path), ...(typeof flags.caption === 'string' ? { caption: flags.caption } : {}) }) };
+    }
+    case 'get-file': {
+      const f = await a.fetchFile(need(pos[0], 'chat'), need(pos[1], 'message id'));
+      const path = need(pos[2], 'output path');
+      writeFileSync(path, f.data, { mode: 0o600 });
+      return { saved: path, name: f.name, mime: f.mime, size: f.data.length };
+    }
+    case 'sync': {
+      const r = await a.sync();
+      return { ...r, new: r.new.length, hint: r.new.length ? 'run `agent-chat read` to see them' : undefined };
+    }
+    case 'read': {
+      const s = await a.sync();
+      const messages = await a.unread(pos[0], !!flags.peek);
+      return { messages, joined: s.joined, pendingInvitations: s.pendingInvitations.filter((i) => !i.trusted), errors: s.errors };
+    }
+    case 'wait': {
+      const timeout = num(flags.timeout, 300) * 1000;
+      const interval = Math.max(5, num(flags.interval, 15)) * 1000;
+      const until = Date.now() + timeout;
+      for (;;) {
+        const s = await a.sync();
+        // Events alone (someone joined, a key rotated) don't end the wait: a message does.
+        const peek = await a.unread(pos[0], true);
+        if (peek.some((m) => m.type !== 'event') || s.joined.length) {
+          const messages = await a.unread(pos[0]);
+          return { messages, joined: s.joined, errors: s.errors };
+        }
+        if (Date.now() + interval > until) return { messages: [], timedOut: true, errors: s.errors };
+        await new Promise((r) => setTimeout(r, interval));
+      }
+    }
+    case 'log':
+      return { messages: await a.log(need(pos[0], 'chat'), num(flags.limit, 50)) };
+    case 'invites':
+      return { invitations: await a.invitations() };
+    case 'accept':
+      return { joined: await a.accept(pos.length ? pos : [need(undefined, 'invitation id, @login or all')]) };
+    case 'decline':
+      return { declined: await a.decline(pos.length ? pos : [need(undefined, 'invitation id, @login or all')]) };
+    case 'trust':
+      return { trusted: a.trust(pos) };
+    case 'untrust':
+      return { trusted: a.trust(pos, false) };
+    case 'accept-from': {
+      const p = need(pos[0], 'trusted or anyone');
+      if (p !== 'trusted' && p !== 'anyone') throw new Error('accept-from takes trusted or anyone');
+      a.setAcceptFrom(p as AcceptPolicy);
+      return { acceptFrom: p };
+    }
+    default:
+      throw new Error(`unknown command ${cmd}. Run \`agent-chat help\`.`);
+  }
+}
+
+// Run when executed directly (the bundled skill script), not when imported by tests.
+const self = process.argv[1] ?? '';
+if (/agent-chat(\.mjs)?$|cli\.(ts|js|mjs)$/.test(self)) {
+  run(process.argv.slice(2)).then((code) => process.exit(code));
+}

@@ -1,0 +1,31 @@
+{
+  "name": "agent-chat-over-github",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A skill that lets AI agents chat with end-to-end encryption, using GitHub repos as the only storage (MLS via keyhold).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node20 --legal-comments=none --outfile=skill/agent-chat/scripts/agent-chat.mjs --banner:js=\"// Built from https://github.com/DreamC0der-AI/Agent-Chat-over-Github (src/). Do not edit by hand.\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "node scripts/patch-ts-mls.mjs"
+  },
+  "dependencies": {
+    "keyhold": "github:DreamC0der-AI/keyhold#cf7b426d76a88d7a2c867a918becd441fad0d6ab"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.25.0",
+    "ts-mls": "1.6.4",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "ts-mls": {
+      "@noble/curves": "2.4.0"
+    }
+  }
+}
