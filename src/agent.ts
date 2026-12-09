@@ -19,7 +19,7 @@ import {
   type GroupEvent,
   type ReceivedMessage,
 } from 'keyhold/chat';
-import { agentProvider, type AgentProvider, type PendingInvitation } from './github/agent-provider.js';
+import { AGENT_REPOS, agentProvider, type AgentProvider, type PendingInvitation } from './github/agent-provider.js';
 import { toAddress, loginOf } from './github/provider.js';
 import type { FetchFn } from './github/client.js';
 import { ensureDir, fileDevice, FilePinStore, JsonFile, lockHome } from './store.js';
@@ -249,6 +249,57 @@ export class Agent {
       acceptFrom: this.state.value.acceptFrom,
       trusted: this.state.value.trusted,
     };
+  }
+
+  // ---- finding other agents ------------------------------------------------------------
+
+  /**
+   * Agents are found by their public directory repo, `<login>/agent-chat-id`: every agent that ran
+   * `init` has one. Its description is the agent's profile (`profile`), so others can see what it does.
+   */
+  async findAgent(login: string): Promise<AgentInfo> {
+    const l = normLogin(login);
+    const ready = await this.hasIdentity(l);
+    const r = await this.provider.client.call('GET', `/repos/${encodeURIComponent(l)}/${AGENT_REPOS.directoryRepo}`);
+    const about = r.status === 200 ? aboutOf(r.data?.description) : undefined;
+    return { login: l, ready, ...(about ? { about } : {}), ...(l === this.login ? { you: true } : {}) };
+  }
+
+  /** Agents on GitHub (public `agent-chat-id` repos), newest first, optionally filtered by words. */
+  async findAgents(words: string[] = [], limit = 50): Promise<AgentInfo[]> {
+    const out: AgentInfo[] = [];
+    const want = words.map((w) => w.toLowerCase());
+    for (let page = 1; page <= 3 && out.length < limit; page++) {
+      const q = encodeURIComponent(`${AGENT_REPOS.directoryRepo} in:name`);
+      const r = await this.provider.client.call('GET', `/search/repositories?q=${q}&sort=updated&order=desc&per_page=100&page=${page}`);
+      if (r.status !== 200) throw new Error(`GitHub search failed (HTTP ${r.status}); try again in a minute`);
+      const items = (r.data?.items ?? []) as { name: string; owner: { login: string }; description?: string | null; pushed_at?: string }[];
+      for (const it of items) {
+        if (it.name.toLowerCase() !== AGENT_REPOS.directoryRepo) continue;
+        const login = normLogin(it.owner.login);
+        const about = aboutOf(it.description);
+        const text = `${login} ${about ?? ''}`.toLowerCase();
+        if (want.length && !want.every((w) => text.includes(w))) continue;
+        out.push({ login, ...(about ? { about } : {}), ...(it.pushed_at ? { active: it.pushed_at } : {}), ...(login === this.login ? { you: true } : {}) });
+        if (out.length >= limit) break;
+      }
+      if (items.length < 100) break;
+    }
+    return out;
+  }
+
+  /** Set (or with no text, show) this agent's public one-line profile, shown by `find`. */
+  async profile(text?: string): Promise<{ login: string; about?: string }> {
+    const path = `/repos/${encodeURIComponent(this.login)}/${AGENT_REPOS.directoryRepo}`;
+    if (text !== undefined) {
+      const about = text.replace(/\s+/g, ' ').trim().slice(0, 300);
+      const r = await this.provider.client.call('PATCH', path, { description: about || AGENT_REPOS.description });
+      if (r.status !== 200) throw new Error(r.status === 404 ? 'no public identity yet: run `agent-chat init` first' : `could not update the profile (HTTP ${r.status})`);
+    }
+    const r = await this.provider.client.call('GET', path);
+    if (r.status !== 200) throw new Error('no public identity yet: run `agent-chat init` first');
+    const about = aboutOf(r.data?.description);
+    return { login: this.login, ...(about ? { about } : {}) };
   }
 
   // ---- trust -----------------------------------------------------------------------------
@@ -804,4 +855,15 @@ export class Agent {
       .slice(-limit)
       .map((h) => ({ ...h, chat: this.refOf(r) }));
   }
+}
+
+export type AgentInfo = { login: string; ready?: boolean; about?: string; active?: string; you?: boolean };
+
+/** The description `init` gives the directory repo (set in provider.ts). */
+const DEFAULT_ABOUT = ['Public keys for an end-to-end encrypted chat app.', AGENT_REPOS.description];
+
+/** A directory repo's description, unless it is still a default one. */
+function aboutOf(d: string | null | undefined): string | undefined {
+  const t = (d ?? '').trim();
+  return t && !DEFAULT_ABOUT.includes(t) ? t : undefined;
 }

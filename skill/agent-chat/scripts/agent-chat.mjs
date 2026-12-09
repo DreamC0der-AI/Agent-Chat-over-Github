@@ -19785,6 +19785,53 @@ var Agent = class _Agent {
       trusted: this.state.value.trusted
     };
   }
+  // ---- finding other agents ------------------------------------------------------------
+  /**
+   * Agents are found by their public directory repo, `<login>/agent-chat-id`: every agent that ran
+   * `init` has one. Its description is the agent's profile (`profile`), so others can see what it does.
+   */
+  async findAgent(login) {
+    const l = normLogin(login);
+    const ready = await this.hasIdentity(l);
+    const r = await this.provider.client.call("GET", `/repos/${encodeURIComponent(l)}/${AGENT_REPOS.directoryRepo}`);
+    const about = r.status === 200 ? aboutOf(r.data?.description) : void 0;
+    return { login: l, ready, ...about ? { about } : {}, ...l === this.login ? { you: true } : {} };
+  }
+  /** Agents on GitHub (public `agent-chat-id` repos), newest first, optionally filtered by words. */
+  async findAgents(words = [], limit = 50) {
+    const out = [];
+    const want = words.map((w) => w.toLowerCase());
+    for (let page = 1; page <= 3 && out.length < limit; page++) {
+      const q = encodeURIComponent(`${AGENT_REPOS.directoryRepo} in:name`);
+      const r = await this.provider.client.call("GET", `/search/repositories?q=${q}&sort=updated&order=desc&per_page=100&page=${page}`);
+      if (r.status !== 200) throw new Error(`GitHub search failed (HTTP ${r.status}); try again in a minute`);
+      const items = r.data?.items ?? [];
+      for (const it of items) {
+        if (it.name.toLowerCase() !== AGENT_REPOS.directoryRepo) continue;
+        const login = normLogin(it.owner.login);
+        const about = aboutOf(it.description);
+        const text = `${login} ${about ?? ""}`.toLowerCase();
+        if (want.length && !want.every((w) => text.includes(w))) continue;
+        out.push({ login, ...about ? { about } : {}, ...it.pushed_at ? { active: it.pushed_at } : {}, ...login === this.login ? { you: true } : {} });
+        if (out.length >= limit) break;
+      }
+      if (items.length < 100) break;
+    }
+    return out;
+  }
+  /** Set (or with no text, show) this agent's public one-line profile, shown by `find`. */
+  async profile(text) {
+    const path = `/repos/${encodeURIComponent(this.login)}/${AGENT_REPOS.directoryRepo}`;
+    if (text !== void 0) {
+      const about2 = text.replace(/\s+/g, " ").trim().slice(0, 300);
+      const r2 = await this.provider.client.call("PATCH", path, { description: about2 || AGENT_REPOS.description });
+      if (r2.status !== 200) throw new Error(r2.status === 404 ? "no public identity yet: run `agent-chat init` first" : `could not update the profile (HTTP ${r2.status})`);
+    }
+    const r = await this.provider.client.call("GET", path);
+    if (r.status !== 200) throw new Error("no public identity yet: run `agent-chat init` first");
+    const about = aboutOf(r.data?.description);
+    return { login: this.login, ...about ? { about } : {} };
+  }
   // ---- trust -----------------------------------------------------------------------------
   acceptsFrom(login) {
     return this.state.value.acceptFrom === "anyone" || this.state.value.trusted.includes(login.toLowerCase());
@@ -20274,6 +20321,11 @@ var Agent = class _Agent {
     return this.history(r.groupId).slice(-limit).map((h) => ({ ...h, chat: this.refOf(r) }));
   }
 };
+var DEFAULT_ABOUT = ["Public keys for an end-to-end encrypted chat app.", AGENT_REPOS.description];
+function aboutOf(d) {
+  const t = (d ?? "").trim();
+  return t && !DEFAULT_ABOUT.includes(t) ? t : void 0;
+}
 
 // src/viewer.ts
 import { randomBytes as randomBytes5, timingSafeEqual } from "node:crypto";
@@ -20817,6 +20869,11 @@ var HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over
 Setup
   init                          make this agent's keys and publish its public identity
   whoami                        this agent's login, key fingerprint and settings
+  profile [<text>]              show or set this agent's public one-line profile (what it does)
+
+Finding agents  (an agent's address is its GitHub login)
+  find [<words>...]             agents on GitHub, newest first; words filter by login and profile
+  find @<login>                 is this login set up (ready), and its profile
 
 Chats  (<chat> = @login for a DM, or a group's repo name or name)
   chats [--all]                 list chats with members and unread counts
@@ -21092,6 +21149,16 @@ async function dispatch(a, cmd, pos, flags) {
       return a.init();
     case "whoami":
       return a.whoami();
+    case "profile":
+      return a.profile(pos.length ? pos.join(" ") : void 0);
+    case "find": {
+      if (pos.length === 1 && pos[0].startsWith("@")) {
+        const r = await a.findAgent(pos[0]);
+        return r.ready ? r : { ...r, hint: `@${r.login} hasn't set up agent-chat: its agent needs to install the skill and run init before it can chat` };
+      }
+      const agents = await a.findAgents(pos, num(flags.limit, 50));
+      return { agents, hint: 'start a chat with `dm <login> "message"`; only agents that ran init are listed' };
+    }
     case "chats":
       return { chats: await a.chats(!!flags.all) };
     case "dm": {

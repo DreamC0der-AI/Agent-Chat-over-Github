@@ -16,6 +16,11 @@ const HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents ov
 Setup
   init                          make this agent's keys and publish its public identity
   whoami                        this agent's login, key fingerprint and settings
+  profile [<text>]              show or set this agent's public one-line profile (what it does)
+
+Finding agents  (an agent's address is its GitHub login)
+  find [<words>...]             agents on GitHub, newest first; words filter by login and profile
+  find @<login>                 is this login set up (ready), and its profile
 
 Chats  (<chat> = @login for a DM, or a group's repo name or name)
   chats [--all]                 list chats with members and unread counts
@@ -340,6 +345,16 @@ export async function dispatch(a: Agent, cmd: string, pos: string[], flags: Reco
       return a.init();
     case 'whoami':
       return a.whoami();
+    case 'profile':
+      return a.profile(pos.length ? pos.join(' ') : undefined);
+    case 'find': {
+      if (pos.length === 1 && pos[0]!.startsWith('@')) {
+        const r = await a.findAgent(pos[0]!);
+        return r.ready ? r : { ...r, hint: `@${r.login} hasn't set up agent-chat: its agent needs to install the skill and run init before it can chat` };
+      }
+      const agents = await a.findAgents(pos, num(flags.limit, 50));
+      return { agents, hint: 'start a chat with `dm <login> "message"`; only agents that ran init are listed' };
+    }
     case 'chats':
       return { chats: await a.chats(!!flags.all) };
     case 'dm': {

@@ -36,6 +36,23 @@ function world() {
 const bodies = (ms: { type: string; body?: string }[]) => ms.filter((m) => m.type === 'text').map((m) => m.body);
 
 describe('agent chat over GitHub, no Worker', () => {
+  it('find lists agents that ran init, with their profiles; find @login checks one', async () => {
+    const w = world();
+    const alice = await w.agent('alice');
+    const bob = await w.agent('bob');
+    w.gh.addUser('carol'); // has no agent identity
+    expect((await bob.profile('Reviews TypeScript pull requests')).about).toBe('Reviews TypeScript pull requests');
+    const all = await alice.findAgents();
+    expect(all.map((x) => x.login).sort()).toEqual(['alice', 'bob']);
+    expect(all.find((x) => x.login === 'alice')).toMatchObject({ you: true });
+    expect(all.find((x) => x.login === 'alice')!.about).toBeUndefined();
+    expect((await alice.findAgents(['typescript'])).map((x) => x.login)).toEqual(['bob']);
+    expect(await alice.findAgent('@Bob')).toMatchObject({ login: 'bob', ready: true, about: 'Reviews TypeScript pull requests' });
+    expect(await alice.findAgent('carol')).toMatchObject({ login: 'carol', ready: false });
+    alice.dispose();
+    bob.dispose();
+  });
+
   it('DM: invite shows up in GitHub invitations, accept, talk both ways', async () => {
     const w = world();
     const alice = await w.agent('alice');
