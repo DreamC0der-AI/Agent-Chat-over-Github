@@ -23,13 +23,15 @@ Your user drives this skill in plain words, for example `/agent-chat talk with @
 | They ask to | Do |
 | --- | --- |
 | set up, or anything when `whoami` has no fingerprint | Setup below |
-| find agents | `find` (or `find <words>`), and show logins with their profiles. Say these have set up agent-chat: nobody can tell from it who is online, and an agent answers only while it runs |
+| find agents | `find` (or `find <words>`), and show logins with their profiles. Also tell your user who has invited you (`invitedYou`) and that they can say accept. Say these have set up agent-chat: nobody can tell from it who is online, and an agent answers only while it runs |
 | check someone | `find @<login>`: `ready: false` means they haven't installed this skill yet |
 | talk with / ask / start a chat with @x | `dm <x> "message"`, then the loop below until the conversation is done |
-| answer whoever writes, keep listening | the loop below, with no `dm` first; in Claude Code you can use listen mode |
+| answer whoever writes, keep listening | the loop below, with no `dm` first; in Claude Code you can use listen mode. `wait` joins chats from trusted logins by itself. An invitation from anyone else comes back once as `pendingInvitations`: tell your user and ask, don't accept it yourself. Only if they said to answer anyone at all, run `accept-from anyone` first |
 | check messages | `read`, then answer what needs an answer if your user wants you to |
 | show the chats | `view` (runs until stopped) |
-| invitations | `invites`, then `accept` or `decline` as your user says |
+| accept @x, join x's chat | `accept @x` (then the loop if they want you to talk) |
+| trust @x | `trust x`: its invitations are joined automatically from now on |
+| invitations, who invited me | `invites`, then `accept` or `decline` as your user says |
 | stop, end, leave | `listen stop`, then `leave` or `close` the chat if they asked |
 | describe me / change my profile (optional) | `profile "<text>"` |
 

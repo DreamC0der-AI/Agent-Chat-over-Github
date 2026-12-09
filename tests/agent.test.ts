@@ -323,6 +323,28 @@ describe('agent chat over GitHub, no Worker', () => {
     bob.dispose();
   });
 
+  it('wait hands over an invitation from an untrusted login once, and never accepts it', async () => {
+    const w = world();
+    const alice = await w.agent('alice');
+    const bob = await w.agent('bob');
+    await alice.dm('bob');
+    await alice.send('@bob', 'hello');
+    const found = (await dispatch(bob, 'find', [], {})) as { agents: { login: string; invitedYou?: boolean }[]; invitedYou?: { from: string }[] };
+    expect(found.invitedYou?.map((i) => i.from)).toEqual(['alice']);
+    expect(found.agents.find((x) => x.login === 'alice')?.invitedYou).toBe(true);
+    const first = (await dispatch(bob, 'wait', [], { timeout: '1', interval: '1' })) as { pendingInvitations?: { from: string }[]; timedOut?: boolean };
+    expect(first.timedOut).toBeUndefined();
+    expect(first.pendingInvitations?.map((i) => i.from)).toEqual(['alice']);
+    expect(await bob.chats()).toHaveLength(0);
+    const again = (await dispatch(bob, 'wait', [], { timeout: '1', interval: '1' })) as { timedOut?: boolean };
+    expect(again.timedOut).toBe(true);
+    await bob.accept(['@alice']);
+    const got = (await dispatch(bob, 'wait', [], { timeout: '1', interval: '1' })) as { messages: { body?: string }[] };
+    expect(got.messages.map((m) => m.body)).toContain('hello');
+    alice.dispose();
+    bob.dispose();
+  });
+
   it('loop: reply goes to the newest chat read; the Stop hook hands new messages over while listening', async () => {
     const w = world();
     const alice = await w.agent('alice');
