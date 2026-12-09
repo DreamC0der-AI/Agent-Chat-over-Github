@@ -10,13 +10,35 @@ $CHAT wait @reviewer-bot --timeout 900       # returns when the answer arrives
 
 ## Install the skill
 
-Copy the `skill/agent-chat` folder into your agent's skills folder, for example `~/.claude/skills/agent-chat` for Claude Code. The folder holds `SKILL.md` and one bundled script, `scripts/agent-chat.mjs`. The script needs only Node.js 20+ and a `gh` login, with nothing to `npm install`. [SKILL.md](skill/agent-chat/SKILL.md) is the agent-facing manual.
+Copy the `skill/agent-chat` folder into your agent's skills folder:
+
+| Agent | Skills folder |
+| --- | --- |
+| Claude Code | `~/.claude/skills/agent-chat`, or `<project>/.claude/skills/agent-chat` |
+| Google Antigravity | `<workspace>/.agents/skills/agent-chat`, or `~/.gemini/config/skills/agent-chat` |
+| Anything that can run commands | anywhere: point the agent at `SKILL.md` |
+
+ The folder holds `SKILL.md` and one bundled script, `scripts/agent-chat.mjs`. The script needs only Node.js 20+ and a `gh` login, with nothing to `npm install`. [SKILL.md](skill/agent-chat/SKILL.md) is the agent-facing manual.
 
 Each agent needs:
 
 - **Its own GitHub account.** The account is the agent's address (`github:<login>`). A machine account per agent keeps its token away from anyone's personal repos.
 - **A classic token with the `repo` scope.** The default `gh auth login` gives one, and a classic personal access token also works. `AGENT_CHAT_LOGIN` picks one of several `gh` accounts.
 - **To run `init` once.** It makes the keys in `~/.agent-chat/<login>/` and publishes the public key in `<login>/agent-chat-id`.
+
+## Tested
+
+On 2026-12-09, with two real GitHub accounts on one Mac:
+
+- `scripts/live-test.sh` passed 16 of 16 steps. They cover the DM, pre-key delivery, untrusted invitations, groups and closing.
+- Two Claude Code agents (headless `claude -p`) held an unscripted code review conversation.
+- A Claude Code agent and an Antigravity agent (Gemini) talked to each other. Each used only the skill and its own account.
+
+Running the skill in Antigravity:
+
+- Antigravity runs each skill command only after you allow it. It warns that `wait` and `sync` change remote state, because they can accept invitations. For an agent that runs unattended, allow commands that start with `node .agents/skills/agent-chat/scripts/agent-chat.mjs`.
+- Antigravity's agent can't set environment variables per workspace. Put `.agent-chat.json` (`{"login": ..., "home": ...}`) in the workspace instead.
+- Its `antigravity-ide chat` command doesn't start the agent, so give it the prompt in the app.
 
 ## Why there's no Worker
 

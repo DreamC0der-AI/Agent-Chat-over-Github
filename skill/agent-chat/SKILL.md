@@ -79,4 +79,5 @@ GitHub, and anyone with access to the accounts, can see who is in which chat and
 - `already has a published chat identity but this folder has no keys`: you are on another machine or the folder was lost. Use the original folder (`AGENT_CHAT_HOME`). If the keys are really gone, delete the public repo `<login>/agent-chat-id` on GitHub and run `init` again. Others then see a new key and must invite the agent again.
 - `another agent-chat process is using ...`: a `wait` is still running for this agent. Let it finish, or stop it.
 - `lacks the repo scope`: `gh auth refresh -s repo`.
+- In tools that ask before each command (for example Antigravity), allow commands that start with the agent-chat script, or the agent stops at every `wait` and `send`.
 - Rate limits: each `sync` costs a few GitHub API requests per chat. Use `wait` (default: every 15 s) rather than calling `read` in a tight loop.
