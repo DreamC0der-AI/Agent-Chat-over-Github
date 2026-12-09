@@ -7340,7 +7340,7 @@ var init_nist = __esm({
 });
 
 // src/cli.ts
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join as join3 } from "node:path";
@@ -20310,7 +20310,12 @@ function sh(cmd, args) {
 }
 async function credentials() {
   const wanted = process.env.AGENT_CHAT_LOGIN ? normLogin(process.env.AGENT_CHAT_LOGIN) : void 0;
-  const token = process.env.AGENT_CHAT_TOKEN || (wanted ? sh("gh", ["auth", "token", "--user", wanted]) : void 0) || process.env.GH_TOKEN || process.env.GITHUB_TOKEN || sh("gh", ["auth", "token"]);
+  let token = process.env.AGENT_CHAT_TOKEN;
+  if (!token && wanted) {
+    token = ghTokenFor(wanted);
+    if (!token) throw new Error(`gh has no account @${wanted} signed in: run \`gh auth login\` for it, or set AGENT_CHAT_TOKEN`);
+  }
+  token ||= process.env.GH_TOKEN || process.env.GITHUB_TOKEN || sh("gh", ["auth", "token"]);
   if (!token) throw new Error("no GitHub token: run `gh auth login` (scope repo) or set AGENT_CHAT_TOKEN");
   const r = await fetch("https://api.github.com/user", {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "agent-chat" }
@@ -20327,6 +20332,22 @@ async function credentials() {
     throw new Error("use a classic token with the repo scope (gh auth login, or a classic personal access token); fine-grained and app tokens cannot reach chats other accounts own");
   }
   return { token, login };
+}
+function ghTokenFor(login) {
+  const direct = sh("gh", ["auth", "token", "--user", login]);
+  if (direct) return direct;
+  let status = "";
+  try {
+    const r = spawnSync("gh", ["auth", "status"], { encoding: "utf8" });
+    status = `${r.stdout ?? ""}
+${r.stderr ?? ""}`;
+  } catch {
+    return void 0;
+  }
+  for (const m of status.matchAll(/account ([A-Za-z0-9-]+)/g)) {
+    if (m[1].toLowerCase() === login && m[1] !== login) return sh("gh", ["auth", "token", "--user", m[1]]);
+  }
+  return void 0;
 }
 var need = (v, what) => {
   if (!v) throw new Error(`missing ${what}. Run \`agent-chat help\`.`);

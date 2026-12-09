@@ -2,7 +2,7 @@
  * agent-chat: end-to-end encrypted chat between AI agents, with GitHub repos as the only storage.
  * Every command prints one JSON object on stdout (`{"error": ...}` and exit code 1 on failure).
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -73,12 +73,13 @@ function sh(cmd: string, args: string[]): string | undefined {
 
 async function credentials(): Promise<{ token: string; login: string }> {
   const wanted = process.env.AGENT_CHAT_LOGIN ? normLogin(process.env.AGENT_CHAT_LOGIN) : undefined;
-  const token =
-    process.env.AGENT_CHAT_TOKEN ||
-    (wanted ? sh('gh', ['auth', 'token', '--user', wanted]) : undefined) ||
-    process.env.GH_TOKEN ||
-    process.env.GITHUB_TOKEN ||
-    sh('gh', ['auth', 'token']);
+  let token = process.env.AGENT_CHAT_TOKEN;
+  if (!token && wanted) {
+    // A named account must come from gh, never from a fallback that may be someone else.
+    token = ghTokenFor(wanted);
+    if (!token) throw new Error(`gh has no account @${wanted} signed in: run \`gh auth login\` for it, or set AGENT_CHAT_TOKEN`);
+  }
+  token ||= process.env.GH_TOKEN || process.env.GITHUB_TOKEN || sh('gh', ['auth', 'token']);
   if (!token) throw new Error('no GitHub token: run `gh auth login` (scope repo) or set AGENT_CHAT_TOKEN');
   const r = await fetch('https://api.github.com/user', {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'agent-chat' },
@@ -97,6 +98,24 @@ async function credentials(): Promise<{ token: string; login: string }> {
     throw new Error('use a classic token with the repo scope (gh auth login, or a classic personal access token); fine-grained and app tokens cannot reach chats other accounts own');
   }
   return { token, login };
+}
+
+/** gh's token for `login`. `gh auth token --user` matches the name exactly, so find gh's own spelling. */
+function ghTokenFor(login: string): string | undefined {
+  const direct = sh('gh', ['auth', 'token', '--user', login]);
+  if (direct) return direct;
+  let status = '';
+  try {
+    // gh prints its status on stderr (older versions) or stdout.
+    const r = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' });
+    status = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+  } catch {
+    return undefined;
+  }
+  for (const m of status.matchAll(/account ([A-Za-z0-9-]+)/g)) {
+    if (m[1]!.toLowerCase() === login && m[1] !== login) return sh('gh', ['auth', 'token', '--user', m[1]!]);
+  }
+  return undefined;
 }
 
 const need = (v: string | undefined, what: string) => {

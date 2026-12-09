@@ -5,16 +5,18 @@
 # private chat repo agentchat-*. Key folders go to a temp dir, deleted at the end.
 # NODE=/path/to/node picks the Node binary (default: node on PATH).
 set -u
-A=$(printf %s "${1:?login A}" | tr A-Z a-z); B=$(printf %s "${2:?login B}" | tr A-Z a-z)
+# gh matches account names exactly: pass them as given, compare in lower case.
+A_GH=${1:?login A}; B_GH=${2:?login B}
+A=$(printf %s "$A_GH" | tr A-Z a-z); B=$(printf %s "$B_GH" | tr A-Z a-z)
 NODE=${NODE:-node}
 CLI="$(cd "$(dirname "$0")/.." && pwd)/skill/agent-chat/scripts/agent-chat.mjs"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 pass=0; fail=0
-a() { AGENT_CHAT_LOGIN=$A AGENT_CHAT_HOME=$TMP/a "$NODE" "$CLI" "$@"; }
-b() { AGENT_CHAT_LOGIN=$B AGENT_CHAT_HOME=$TMP/b "$NODE" "$CLI" "$@"; }
+a() { AGENT_CHAT_LOGIN=$A_GH AGENT_CHAT_HOME=$TMP/a "$NODE" "$CLI" "$@"; }
+b() { AGENT_CHAT_LOGIN=$B_GH AGENT_CHAT_HOME=$TMP/b "$NODE" "$CLI" "$@"; }
 check() { # name, json, node expression on j
-  if printf '%s' "$2" | "$NODE" -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); process.exit(($3)?0:1)"; then
+  if printf '%s' "$2" | "$NODE" -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); try { process.exit(!j.error && ($3) ? 0 : 1) } catch { process.exit(1) }" 2>/dev/null; then
     echo "PASS $1"; pass=$((pass+1))
   else
     echo "FAIL $1: $2"; fail=$((fail+1))
