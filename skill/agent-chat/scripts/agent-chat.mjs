@@ -2772,7 +2772,7 @@ function hash_to_field(msg, count, options) {
     k: "number",
     hash: "function"
   });
-  const { p, k, m, hash, expand, DST } = options;
+  const { p, k, m, hash, expand: expand2, DST } = options;
   asafenumber(hash.outputLen, "valid hash");
   abytes2(msg);
   asafenumber(count);
@@ -2790,11 +2790,11 @@ function hash_to_field(msg, count, options) {
   const L = Math.ceil((log2p + k) / 8);
   const len_in_bytes = count * m * L;
   let prb;
-  if (expand === "xmd") {
+  if (expand2 === "xmd") {
     prb = expand_message_xmd(msg, DST, len_in_bytes, hash);
-  } else if (expand === "xof") {
+  } else if (expand2 === "xof") {
     prb = expand_message_xof(msg, DST, len_in_bytes, k, hash);
-  } else if (expand === "_internal_pass") {
+  } else if (expand2 === "_internal_pass") {
     prb = msg;
   } else {
     throw new Error('expand must be "xmd" or "xof"');
@@ -7341,7 +7341,7 @@ var init_nist = __esm({
 
 // src/cli.ts
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { basename as basename2, dirname, isAbsolute, join as join4, resolve } from "node:path";
 
@@ -15220,8 +15220,8 @@ async function open(key, sealed, context) {
 
 // node_modules/keyhold/dist/chat/branches.js
 var PARENT_EXTENSION = 61603;
-function parentExtension(link) {
-  return { extensionType: PARENT_EXTENSION, extensionData: jsonBytes({ i: link.i, h: link.h }) };
+function parentExtension(link2) {
+  return { extensionType: PARENT_EXTENSION, extensionData: jsonBytes({ i: link2.i, h: link2.h }) };
 }
 function parentLinkOf(gi) {
   const e = gi.extensions.find((x) => x.extensionType === PARENT_EXTENSION);
@@ -15314,14 +15314,14 @@ async function addNode(br, e, hashes, cs) {
     if (builtOn === void 0 || epoch !== builtOn + 1n)
       return void 0;
     external = m.wireformat === "mls_public_message";
-    const link = parentLinkOf(gi);
-    if (link === "bad")
+    const link2 = parentLinkOf(gi);
+    if (link2 === "bad")
       return void 0;
-    if (link) {
-      const pn = br.nodes[link.i];
-      if (!pn || link.i >= e.i || hashes[link.i] !== link.h || pn.e !== String(builtOn))
+    if (link2) {
+      const pn = br.nodes[link2.i];
+      if (!pn || link2.i >= e.i || hashes[link2.i] !== link2.h || pn.e !== String(builtOn))
         return void 0;
-      p = link.i;
+      p = link2.i;
       linked = true;
     } else {
       let best = -1;
@@ -19736,7 +19736,7 @@ var Agent = class _Agent {
       const look = await this.registry.lookup(this.address);
       if (look.status !== "none") {
         throw new Error(
-          `@${this.login} already has a published chat identity but this folder (${this.o.home}) has no keys for it. Use the folder that has them (AGENT_CHAT_HOME). If those keys are lost, delete the public repo ${this.login}/agent-chat-id on GitHub and run init again: contacts are then told the key changed.`
+          `@${this.login} already has a published chat identity but this folder (${this.o.home}) has no keys for it. If they are in another folder on this machine, run \`agent-chat link <that folder>\` (or set AGENT_CHAT_HOME). If those keys are lost, delete the public repo ${this.login}/agent-chat-id on GitHub and run init again: contacts are then told the key changed.`
         );
       }
       await this.createIdentity();
@@ -20872,6 +20872,8 @@ var HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over
 
 Setup
   init                          make this agent's keys and publish its public identity
+  link <dir> [--default]        keys already exist in <dir>: use them from any folder on this machine
+                                (saved in ~/.agent-chat/config.json; --default also makes it the default login)
   whoami                        this agent's login, key fingerprint and settings
   profile [<text>]              show or set this agent's public one-line profile (what it does)
 
@@ -20921,7 +20923,9 @@ Environment
   AGENT_CHAT_LOGIN              which gh account to use when gh has several
   AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)
   .agent-chat.json              {"login": ..., "home": ...} in the working folder or a parent,
-                                for agents that can't set environment variables`;
+                                for agents that can't set environment variables
+  ~/.agent-chat/config.json     {"login": ..., "homes": {login: dir}}: machine-wide defaults (see link)
+  Order: environment, then .agent-chat.json, then ~/.agent-chat/config.json, then the defaults.`;
 function parse(argv) {
   const pos = [];
   const flags = {};
@@ -20954,8 +20958,51 @@ function workspaceConfig() {
     if (dirname(dir) === dir) return {};
   }
 }
+var MACHINE_CONFIG = () => join4(homedir(), ".agent-chat", "config.json");
+function machineConfig() {
+  try {
+    const c = JSON.parse(readFileSync4(MACHINE_CONFIG(), "utf8"));
+    return { ...c.login ? { login: c.login } : {}, homes: c.homes ?? {} };
+  } catch {
+    return { homes: {} };
+  }
+}
+var expand = (p) => resolve(p.replace(/^~(?=\/|$)/, homedir()));
+function homeFor(login) {
+  const h = process.env.AGENT_CHAT_HOME || workspaceConfig().home || machineConfig().homes[normLogin(login)];
+  return h ? expand(h) : join4(homedir(), ".agent-chat", normLogin(login));
+}
+function keyFoldersFor(login) {
+  const l = normLogin(login);
+  const out = /* @__PURE__ */ new Set();
+  let names = [];
+  try {
+    names = readdirSync3(homedir()).filter((n) => n.startsWith(".agent-chat"));
+  } catch {
+  }
+  for (const n of names) {
+    let subs = [];
+    try {
+      subs = readdirSync3(join4(homedir(), n));
+    } catch {
+      continue;
+    }
+    for (const sub of subs) if (sub.toLowerCase() === l && existsSync4(join4(homedir(), n, sub, "keystore"))) out.add(join4(homedir(), n, sub));
+  }
+  return [...out];
+}
+function link(login, dir, makeDefault) {
+  const home = expand(dir);
+  if (!existsSync4(join4(home, "keystore"))) throw new Error(`${home} has no keys (no keystore folder)`);
+  const c = machineConfig();
+  c.homes[normLogin(login)] = home;
+  if (makeDefault || !c.login) c.login = normLogin(login);
+  mkdirSync2(dirname(MACHINE_CONFIG()), { recursive: true, mode: 448 });
+  writeFileSync2(MACHINE_CONFIG(), JSON.stringify(c, null, 2) + "\n", { mode: 384 });
+  return { linked: normLogin(login), home, defaultLogin: c.login, config: MACHINE_CONFIG() };
+}
 async function credentials() {
-  const cfgLogin = process.env.AGENT_CHAT_LOGIN || workspaceConfig().login;
+  const cfgLogin = process.env.AGENT_CHAT_LOGIN || workspaceConfig().login || machineConfig().login;
   const wanted = cfgLogin ? normLogin(cfgLogin) : void 0;
   let token = process.env.AGENT_CHAT_TOKEN;
   if (!token && wanted) {
@@ -21078,7 +21125,7 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
         }
       }
       const { token, login } = await credentials();
-      const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join4(homedir(), ".agent-chat", login);
+      const home = homeFor(login);
       agent = await Agent.open({ home, token, login });
       if (!agent.ready) return 0;
       const r = await hook(agent);
@@ -21092,9 +21139,22 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
   }
   try {
     const { token, login } = await credentials();
-    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join4(homedir(), ".agent-chat", login);
+    const home = homeFor(login);
+    if (cmd === "link") {
+      out(link(login, need(pos[0], "key folder"), !!flags.default));
+      return 0;
+    }
     agent = await Agent.open({ home, token, login });
-    if (cmd !== "init" && cmd !== "whoami" && !agent.ready) throw new Error("this agent has no chat identity yet: run `agent-chat init` first");
+    if (cmd !== "init" && cmd !== "whoami" && !agent.ready) {
+      const elsewhere = keyFoldersFor(login).filter((d) => d !== home);
+      throw new Error(
+        elsewhere.length ? `no keys for @${login} in ${home}, but ${elsewhere.join(" and ")} has some: run \`agent-chat link ${elsewhere[0]}\` to use it from any folder` : "this agent has no chat identity yet: run `agent-chat init` first"
+      );
+    }
+    if (cmd === "init" && !agent.ready) {
+      const elsewhere = keyFoldersFor(login).filter((d) => d !== home);
+      if (elsewhere.length) throw new Error(`@${login} already has keys in ${elsewhere.join(" and ")}: run \`agent-chat link ${elsewhere[0]}\` instead of init`);
+    }
     const result = await dispatch(agent, cmd, pos, flags);
     out(result);
     return 0;
@@ -21117,7 +21177,7 @@ async function view(flags, out) {
       if (!given) throw e;
       credError = e.message;
     }
-    const home = given || join4(homedir(), ".agent-chat", creds.login);
+    const home = given || homeFor(creds.login);
     if (!existsSync4(join4(home, "state.json")) && !existsSync4(join4(home, "keystore"))) throw new Error(`no agent folder at ${home}: run \`agent-chat init\` first`);
     const owner = folderLogin(home);
     if (creds && owner && owner !== creds.login) {
@@ -21261,7 +21321,9 @@ if (/agent-chat(\.mjs)?$|cli\.(ts|js|mjs)$/.test(self)) {
 }
 export {
   dispatch,
+  homeFor,
   hook,
+  keyFoldersFor,
   run,
   waitFor
 };

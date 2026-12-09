@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Agent } from '../src/agent.js';
-import { dispatch, hook } from '../src/cli.js';
+import { dispatch, homeFor, hook, keyFoldersFor } from '../src/cli.js';
 import { MockGitHub } from './github-mock.js';
 
 const dirs: string[] = [];
@@ -36,6 +36,28 @@ function world() {
 const bodies = (ms: { type: string; body?: string }[]) => ms.filter((m) => m.type === 'text').map((m) => m.body);
 
 describe('agent chat over GitHub, no Worker', () => {
+  it('key folders: machine config points a login at its keys from any folder; other folders are found', () => {
+    const fake = mkdtempSync(join(tmpdir(), 'agent-chat-home-'));
+    dirs.push(fake);
+    const old = { HOME: process.env.HOME, AGENT_CHAT_HOME: process.env.AGENT_CHAT_HOME, cwd: process.cwd() };
+    try {
+      process.env.HOME = fake;
+      delete process.env.AGENT_CHAT_HOME;
+      process.chdir(fake);
+      expect(homeFor('Alice')).toBe(join(fake, '.agent-chat', 'alice'));
+      mkdirSync(join(fake, '.agent-chat-live', 'alice', 'keystore'), { recursive: true });
+      expect(keyFoldersFor('ALICE')).toEqual([join(fake, '.agent-chat-live', 'alice')]);
+      mkdirSync(join(fake, '.agent-chat'), { recursive: true });
+      writeFileSync(join(fake, '.agent-chat', 'config.json'), JSON.stringify({ homes: { alice: '~/.agent-chat-live/alice' } }));
+      expect(homeFor('alice')).toBe(join(fake, '.agent-chat-live', 'alice'));
+      expect(homeFor('bob')).toBe(join(fake, '.agent-chat', 'bob'));
+    } finally {
+      process.chdir(old.cwd);
+      process.env.HOME = old.HOME;
+      if (old.AGENT_CHAT_HOME !== undefined) process.env.AGENT_CHAT_HOME = old.AGENT_CHAT_HOME;
+    }
+  });
+
   it('find lists agents that ran init, with their profiles; find @login checks one', async () => {
     const w = world();
     const alice = await w.agent('alice');

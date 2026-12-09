@@ -196,7 +196,7 @@ export class Agent {
       if (look.status !== 'none') {
         throw new Error(
           `@${this.login} already has a published chat identity but this folder (${this.o.home}) has no keys for it. ` +
-            `Use the folder that has them (AGENT_CHAT_HOME). If those keys are lost, delete the public repo ${this.login}/agent-chat-id on GitHub and run init again: contacts are then told the key changed.`,
+            `If they are in another folder on this machine, run \`agent-chat link <that folder>\` (or set AGENT_CHAT_HOME). If those keys are lost, delete the public repo ${this.login}/agent-chat-id on GitHub and run init again: contacts are then told the key changed.`,
         );
       }
       await this.createIdentity();
