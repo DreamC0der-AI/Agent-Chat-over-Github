@@ -322,7 +322,21 @@ export class MockGitHub {
     if ((m = path.match(/^\/repos\/([^/]+)\/([^/]+)$/)) && method === 'GET') {
       const r = this.repos.get(`${m[1]}/${m[2]}`.toLowerCase());
       if (!r || !this.canRead(r, user)) return resp(404, { message: 'Not Found' });
-      return resp(200, { full_name: `${r.owner}/${r.name}`, private: r.private, default_branch: 'main' });
+      return resp(200, { full_name: `${r.owner}/${r.name}`, private: r.private, default_branch: 'main', description: r.description });
+    }
+    if ((m = path.match(/^\/repos\/([^/]+)\/([^/]+)$/)) && method === 'PATCH') {
+      const r = this.repos.get(`${m[1]}/${m[2]}`.toLowerCase());
+      if (!r || !this.canRead(r, user)) return resp(404, { message: 'Not Found' });
+      if (r.owner !== user) return resp(403, {});
+      if (typeof body.description === 'string') r.description = body.description;
+      return resp(200, { full_name: `${r.owner}/${r.name}`, description: r.description });
+    }
+    // agent-chat: repository search (public repos only; "<word> in:name" matches the name).
+    if (path === '/search/repositories' && method === 'GET') {
+      const word = (q.get('q') ?? '').split(' ')[0]!.toLowerCase();
+      const page = Number(q.get('page') ?? 1);
+      const all = [...this.repos.values()].filter((r) => !r.private && r.name.includes(word));
+      return resp(200, { total_count: all.length, items: all.slice((page - 1) * 100, page * 100).map((r) => ({ name: r.name, owner: { login: r.owner }, description: r.description })) });
     }
     // Deleting a repo (owner only) also ends its open invitations: accepting one then answers 404.
     if ((m = path.match(/^\/repos\/([^/]+)\/([^/]+)$/)) && method === 'DELETE') {
