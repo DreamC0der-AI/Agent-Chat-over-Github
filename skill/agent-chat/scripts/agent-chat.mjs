@@ -7341,9 +7341,9 @@ var init_nist = __esm({
 
 // src/cli.ts
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join as join3 } from "node:path";
+import { basename, dirname, isAbsolute, join as join3 } from "node:path";
 
 // src/agent.ts
 import { appendFileSync, existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
@@ -20291,7 +20291,9 @@ Invitations and trust
 Environment
   AGENT_CHAT_TOKEN / GH_TOKEN   GitHub token with the repo scope (default: \`gh auth token\`)
   AGENT_CHAT_LOGIN              which gh account to use when gh has several
-  AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)`;
+  AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)
+  .agent-chat.json              {"login": ..., "home": ...} in the working folder or a parent,
+                                for agents that can't set environment variables`;
 function parse(argv) {
   const pos = [];
   const flags = {};
@@ -20313,8 +20315,20 @@ function sh(cmd, args) {
     return void 0;
   }
 }
+function workspaceConfig() {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    const f = join3(dir, ".agent-chat.json");
+    if (existsSync3(f)) {
+      const c = JSON.parse(readFileSync3(f, "utf8"));
+      const home = c.home?.replace(/^~(?=\/|$)/, homedir());
+      return { ...c.login ? { login: c.login } : {}, ...home ? { home: isAbsolute(home) ? home : join3(dir, home) } : {} };
+    }
+    if (dirname(dir) === dir) return {};
+  }
+}
 async function credentials() {
-  const wanted = process.env.AGENT_CHAT_LOGIN ? normLogin(process.env.AGENT_CHAT_LOGIN) : void 0;
+  const cfgLogin = process.env.AGENT_CHAT_LOGIN || workspaceConfig().login;
+  const wanted = cfgLogin ? normLogin(cfgLogin) : void 0;
   let token = process.env.AGENT_CHAT_TOKEN;
   if (!token && wanted) {
     token = ghTokenFor(wanted);
@@ -20376,7 +20390,7 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
   let agent;
   try {
     const { token, login } = await credentials();
-    const home = process.env.AGENT_CHAT_HOME || join3(homedir(), ".agent-chat", login);
+    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join3(homedir(), ".agent-chat", login);
     agent = await Agent.open({ home, token, login });
     if (cmd !== "init" && cmd !== "whoami" && !agent.ready) throw new Error("this agent has no chat identity yet: run `agent-chat init` first");
     const result = await dispatch(agent, cmd, pos, flags);

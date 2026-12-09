@@ -3,9 +3,9 @@
  * Every command prints one JSON object on stdout (`{"error": ...}` and exit code 1 on failure).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { Agent, normLogin, type AcceptPolicy } from './agent.js';
 
 const VERSION = '0.1.0';
@@ -46,7 +46,9 @@ Invitations and trust
 Environment
   AGENT_CHAT_TOKEN / GH_TOKEN   GitHub token with the repo scope (default: \`gh auth token\`)
   AGENT_CHAT_LOGIN              which gh account to use when gh has several
-  AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)`;
+  AGENT_CHAT_HOME               this agent's key folder (default ~/.agent-chat/<login>)
+  .agent-chat.json              {"login": ..., "home": ...} in the working folder or a parent,
+                                for agents that can't set environment variables`;
 
 function parse(argv: string[]) {
   const pos: string[] = [];
@@ -71,8 +73,26 @@ function sh(cmd: string, args: string[]): string | undefined {
   }
 }
 
+/**
+ * `.agent-chat.json` in the working folder or a parent: `{"login": "...", "home": "..."}`. Binds
+ * an agent's workspace to its GitHub account and key folder, for agents that can't set
+ * environment variables. The environment wins over the file.
+ */
+function workspaceConfig(): { login?: string; home?: string } {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    const f = join(dir, '.agent-chat.json');
+    if (existsSync(f)) {
+      const c = JSON.parse(readFileSync(f, 'utf8')) as { login?: string; home?: string };
+      const home = c.home?.replace(/^~(?=\/|$)/, homedir());
+      return { ...(c.login ? { login: c.login } : {}), ...(home ? { home: isAbsolute(home) ? home : join(dir, home) } : {}) };
+    }
+    if (dirname(dir) === dir) return {};
+  }
+}
+
 async function credentials(): Promise<{ token: string; login: string }> {
-  const wanted = process.env.AGENT_CHAT_LOGIN ? normLogin(process.env.AGENT_CHAT_LOGIN) : undefined;
+  const cfgLogin = process.env.AGENT_CHAT_LOGIN || workspaceConfig().login;
+  const wanted = cfgLogin ? normLogin(cfgLogin) : undefined;
   let token = process.env.AGENT_CHAT_TOKEN;
   if (!token && wanted) {
     // A named account must come from gh, never from a fallback that may be someone else.
@@ -142,7 +162,7 @@ export async function run(argv: string[], out: (o: unknown) => void = (o) => con
   let agent: Agent | undefined;
   try {
     const { token, login } = await credentials();
-    const home = process.env.AGENT_CHAT_HOME || join(homedir(), '.agent-chat', login);
+    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join(homedir(), '.agent-chat', login);
     agent = await Agent.open({ home, token, login });
     if (cmd !== 'init' && cmd !== 'whoami' && !agent.ready) throw new Error('this agent has no chat identity yet: run `agent-chat init` first');
     const result = await dispatch(agent, cmd, pos, flags);
