@@ -185,6 +185,8 @@ export async function lockHome(home: string, waitMs = 60_000): Promise<() => voi
       writeSync(fd, String(process.pid));
       closeSync(fd);
       const release = () => {
+        // A long-running process (\`view\`) opens the folder many times: don't pile up listeners.
+        process.off('exit', release);
         try {
           if (readFileSync(file, 'utf8') === String(process.pid)) unlinkSync(file);
         } catch {
