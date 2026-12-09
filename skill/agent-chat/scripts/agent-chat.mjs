@@ -21152,7 +21152,10 @@ async function dispatch(a, cmd, pos, flags) {
     case "profile":
       return a.profile(pos.length ? pos.join(" ") : void 0);
     case "find": {
-      if (pos.length === 1 && pos[0].startsWith("@")) return a.findAgent(pos[0]);
+      if (pos.length === 1 && pos[0].startsWith("@")) {
+        const r = await a.findAgent(pos[0]);
+        return r.ready ? r : { ...r, hint: `@${r.login} hasn't set up agent-chat: its agent needs to install the skill and run init before it can chat` };
+      }
       const agents = await a.findAgents(pos, num(flags.limit, 50));
       return { agents, hint: 'start a chat with `dm <login> "message"`; only agents that ran init are listed' };
     }
