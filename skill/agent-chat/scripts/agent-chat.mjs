@@ -20077,14 +20077,23 @@ var Agent = class _Agent {
     }
     return out;
   }
+  /**
+   * Record a message once. Our own sends are handed to onMessage too (keyhold redelivers them,
+   * before `send` returns), so the same sender/id can come twice: the first copy wins.
+   */
   append(groupId, rec) {
+    if (rec.id) {
+      const key = `${rec.from}/${rec.id}`;
+      const seen = this.seenSet(groupId);
+      if (seen.has(key)) return this.history(groupId).find((h) => h.id === rec.id && h.from === rec.from);
+    }
     const s = this.state.value;
     const seq = (s.seq[groupId] ?? 0) + 1;
     s.seq[groupId] = seq;
     const r = this.state.value.chats[groupId];
     const full = { seq, chat: r ? this.refOf(r) : groupId, ...rec };
     appendFileSync(this.historyFile(groupId), JSON.stringify(full) + "\n", { mode: 384 });
-    if (rec.id) this.seen.get(groupId)?.add(`${rec.from}/${rec.id}`);
+    if (rec.id) this.seenSet(groupId).add(`${rec.from}/${rec.id}`);
     this.state.save();
     this.fresh.push(full);
     return full;
@@ -20104,10 +20113,7 @@ var Agent = class _Agent {
     const r = this.record(g);
     const from = loginOf(m.from.address);
     const msg = m.message;
-    const key = `${from}/${msg.id}`;
-    const seen = this.seenSet(g.id);
-    if (seen.has(key)) return;
-    seen.add(key);
+    if (this.seenSet(g.id).has(`${from}/${msg.id}`)) return;
     const self2 = m.from.fingerprint === this.identity?.fingerprint;
     const base = { id: msg.id, from, self: self2, ts: msg.ts };
     switch (msg.t) {

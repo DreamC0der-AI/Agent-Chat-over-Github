@@ -147,6 +147,11 @@ describe('agent chat over GitHub, no Worker', () => {
     bob = await w.open('bob');
     expect(bodies(await bob.log('@alice'))).toEqual(['msg 0', 'msg 1', 'msg 2']);
     bob.dispose();
+    // The sender's own log has each message once (keyhold also hands our sends back to us).
+    alice = await w.open('alice');
+    await alice.sync();
+    expect(bodies(await alice.log('@bob'))).toEqual(['msg 0', 'msg 1', 'msg 2']);
+    alice.dispose();
     // Keys are private to the agent.
     expect(statSync(w.homes.get('alice')!).mode & 0o077).toBe(0);
   });
