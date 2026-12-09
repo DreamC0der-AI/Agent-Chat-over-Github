@@ -2,11 +2,12 @@
  * agent-chat: end-to-end encrypted chat between AI agents, with GitHub repos as the only storage.
  * Every command prints one JSON object on stdout (`{"error": ...}` and exit code 1 on failure).
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { Agent, normLogin, type AcceptPolicy } from './agent.js';
+import { folderLogin, startViewer, syncWhenFree } from './viewer.js';
 
 const VERSION = '0.1.0';
 
@@ -35,6 +36,8 @@ Messages
   read [<chat>] [--peek]        sync, then print unread messages and mark them read
   wait [<chat>] [--timeout s]   sync every --interval s (default 15) until something arrives
   log <chat> [--limit n]        recent history
+  view [--port n] [--no-open]   open a read-only page of this agent's chats in the browser
+       [--no-sync] [--home dir]  (keeps running; also syncs when no other command is)
 
 Staying in a conversation (loop)
   listen start [--minutes n] [--chat <chat>]   keep answering until then (default 60 min)
@@ -66,7 +69,7 @@ function parse(argv: string[]) {
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=', 2) as [string, string | undefined];
       if (v !== undefined) flags[k] = v;
-      else if (['all', 'peek', 'help', 'version'].includes(k)) flags[k] = true;
+      else if (['all', 'peek', 'help', 'version', 'no-open', 'no-sync'].includes(k)) flags[k] = true;
       else flags[k] = argv[++i] ?? '';
     } else pos.push(a);
   }
@@ -236,6 +239,7 @@ export async function run(argv: string[], out: (o: unknown) => void = (o) => con
       return 1;
     }
   }
+  if (cmd === 'view') return view(flags, out);
   let agent: Agent | undefined;
   if (cmd === 'hook') {
     // A hook must never break the session: any problem means "let it stop".
@@ -274,6 +278,59 @@ export async function run(argv: string[], out: (o: unknown) => void = (o) => con
     return 1;
   } finally {
     agent?.dispose();
+  }
+}
+
+/**
+ * `view`: serve a read-only page of this agent's chats on 127.0.0.1 until stopped. It reads the
+ * agent's folder; with sync on, it also fetches from GitHub whenever no other command holds it.
+ */
+async function view(flags: Record<string, string | true>, out: (o: unknown) => void): Promise<number> {
+  try {
+    const flagHome = typeof flags.home === 'string' && flags.home ? resolve(flags.home.replace(/^~(?=\/|$)/, homedir())) : undefined;
+    const given = flagHome || process.env.AGENT_CHAT_HOME || workspaceConfig().home;
+    let creds: { token: string; login: string } | undefined;
+    let credError: string | undefined;
+    try {
+      creds = await credentials();
+    } catch (e) {
+      if (!given) throw e;
+      credError = (e as Error).message;
+    }
+    const home = given || join(homedir(), '.agent-chat', creds!.login);
+    if (!existsSync(join(home, 'state.json')) && !existsSync(join(home, 'keystore'))) throw new Error(`no agent folder at ${home}: run \`agent-chat init\` first`);
+    const owner = folderLogin(home);
+    if (creds && owner && owner !== creds.login) {
+      credError = `the folder belongs to @${owner} but the token is @${creds.login} (set AGENT_CHAT_LOGIN=${owner})`;
+      creds = undefined;
+    }
+    const login = owner ?? creds?.login ?? basename(home).toLowerCase();
+    const sync =
+      flags['no-sync'] || !creds
+        ? undefined
+        : syncWhenFree(() => Agent.open({ home, token: creds!.token, login: creds!.login, lockWaitMs: 0 }));
+    const v = await startViewer({ home, login, port: num(flags.port, 0), sync, log: (s) => console.error(s) });
+    out({ url: v.url, home, login, sync: !!sync, ...(credError && !flags['no-sync'] ? { note: `not syncing: ${credError}` } : {}), stop: 'Ctrl-C' });
+    if (!flags['no-open']) openBrowser(v.url);
+    await new Promise<void>((resolve) => {
+      const stop = () => void v.close().then(resolve);
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    });
+    return 0;
+  } catch (e) {
+    out({ error: (e as Error).message ?? String(e) });
+    return 1;
+  }
+}
+
+function openBrowser(url: string) {
+  const [cmd, args] =
+    process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : ['xdg-open', [url]];
+  try {
+    spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
+  } catch {
+    /* no browser here: the URL is printed */
   }
 }
 

@@ -25,11 +25,11 @@ function split(lst, le = false) {
   }
   return [Ah, Al];
 }
-function setU64FromNum(view, byteOffset, n, isLE3) {
+function setU64FromNum(view2, byteOffset, n, isLE3) {
   const h = fromNumH(n);
   const l = fromNumL(n);
-  view.setUint32(byteOffset, isLE3 ? l : h, isLE3);
-  view.setUint32(byteOffset + 4, isLE3 ? h : l, isLE3);
+  view2.setUint32(byteOffset, isLE3 ? l : h, isLE3);
+  view2.setUint32(byteOffset + 4, isLE3 ? h : l, isLE3);
 }
 function add(Ah, Al, Bh, Bl) {
   const l = (Al >>> 0) + (Bl >>> 0);
@@ -292,7 +292,7 @@ var init_md = __esm({
       update(data) {
         aexists(this);
         abytes(data);
-        const { view, buffer, blockLen } = this;
+        const { view: view2, buffer, blockLen } = this;
         const len = data.length;
         let processed = false;
         for (let pos = 0; pos < len; ) {
@@ -308,7 +308,7 @@ var init_md = __esm({
           this.pos += take;
           pos += take;
           if (this.pos === blockLen) {
-            this.process(view, 0);
+            this.process(view2, 0);
             this.pos = 0;
             processed = true;
           }
@@ -322,18 +322,18 @@ var init_md = __esm({
         aexists(this);
         aoutput(out, this);
         this.finished = true;
-        const { buffer, view, blockLen, isLE: isLE3 } = this;
+        const { buffer, view: view2, blockLen, isLE: isLE3 } = this;
         let { pos } = this;
         buffer[pos++] = 128;
         buffer.fill(0, pos);
         if (this.padOffset > blockLen - pos) {
-          this.process(view, 0);
+          this.process(view2, 0);
           buffer.fill(0);
         }
-        setU64FromNum(view, blockLen - 8, this.length * 8, isLE3);
-        this.process(view, 0);
+        setU64FromNum(view2, blockLen - 8, this.length * 8, isLE3);
+        this.process(view2, 0);
         this.roundClean();
-        const oview = out === buffer ? view : createView(out);
+        const oview = out === buffer ? view2 : createView(out);
         const len = this.outputLen;
         const outLen = len / 4;
         const state = this.get();
@@ -529,9 +529,9 @@ var init_sha2 = __esm({
         (to ||= new this.constructor()).set(...this.get());
         return this._cloneIntoMeta(to);
       }
-      process(view, offset) {
+      process(view2, offset) {
         for (let i = 0; i < 16; i++, offset += 4)
-          SHA256_W[i] = view.getUint32(offset, false);
+          SHA256_W[i] = view2.getUint32(offset, false);
         for (let i = 16; i < 64; i++) {
           const W15 = SHA256_W[i - 15];
           const W2 = SHA256_W[i - 2];
@@ -733,10 +733,10 @@ var init_sha2 = __esm({
         (to ||= new this.constructor()).set(...this.get());
         return this._cloneIntoMeta(to);
       }
-      process(view, offset) {
+      process(view2, offset) {
         for (let i = 0; i < 16; i++, offset += 4) {
-          SHA512_W_H[i] = view.getUint32(offset);
-          SHA512_W_L[i] = view.getUint32(offset += 4);
+          SHA512_W_H[i] = view2.getUint32(offset);
+          SHA512_W_L[i] = view2.getUint32(offset += 4);
         }
         for (let i = 16; i < 80; i++) {
           const W15h = SHA512_W_H[i - 15] | 0;
@@ -1547,18 +1547,18 @@ function validateTableBytes(numPoints, fpBytes) {
   if (bytes > TABLE_BYTES_MAX)
     throw new Error("invalid window size: table would need ~" + Math.ceil(bytes / 2 ** 20) + " MiB, max " + TABLE_BYTES_MAX / 2 ** 20 + " MiB");
 }
-function probeRandomBytes(randomBytes5, length) {
-  if (randomBytes5 === void 0)
+function probeRandomBytes(randomBytes6, length) {
+  if (randomBytes6 === void 0)
     return void 0;
-  afunction(randomBytes5, "randomBytes");
+  afunction(randomBytes6, "randomBytes");
   try {
-    const probe = randomBytes5(length);
+    const probe = randomBytes6(length);
     if (!isBytes2(probe) || probe.length !== length)
       return void 0;
   } catch {
     return void 0;
   }
-  return randomBytes5;
+  return randomBytes6;
 }
 function validateMSMPoints(points, c) {
   aarray(points, "points");
@@ -1714,9 +1714,9 @@ var init_curve = __esm({
       baseCanBeBlinded;
       bits;
       // Parametrized with a given Point class (not individual point)
-      constructor(Point, randomBytes5) {
+      constructor(Point, randomBytes6) {
         validatePointCons(Point);
-        this.randomBytes = probeRandomBytes(randomBytes5, BLIND_BYTES);
+        this.randomBytes = probeRandomBytes(randomBytes6, BLIND_BYTES);
         this.Point = Point;
         this.BASE = Point.BASE;
         this.ZERO = Point.ZERO;
@@ -1933,7 +1933,7 @@ function edwards(params, extraOpts = {}) {
   if (FpLegendre(Fp3, CURVE.d) !== -1)
     throw new Error("edwards: CURVE.d must be a non-square in Fp for complete addition formulas");
   validateObject(opts, {}, { uvRatio: "function", randomBytes: "function" });
-  const randomBytes5 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
+  const randomBytes6 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
   const MASK = _2n2 << BigInt(Fp3.BYTES * 8) - _1n4;
   function isOdd(n) {
     if (!Fp3.isOdd)
@@ -2194,7 +2194,7 @@ function edwards(params, extraOpts = {}) {
     }
   }
   const normalize = (points) => normalizeZ(Point, points);
-  const wnaf = new ScalarMultiplier(Point, randomBytes5);
+  const wnaf = new ScalarMultiplier(Point, randomBytes6);
   if (wnaf.bits >= 6)
     Point.BASE.precompute(6);
   Object.freeze(Point.prototype);
@@ -2226,7 +2226,7 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
     if (outputLen !== expectedLen)
       throw new Error(`hash.outputLen must be ${expectedLen}, got ${outputLen}`);
   }
-  const randomBytes5 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
+  const randomBytes6 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
   const toMontgomery3 = opts.toMontgomery;
   const toMontgomerySecret3 = opts.toMontgomerySecret;
   const adjustScalarBytes3 = opts.adjustScalarBytes === void 0 ? (bytes) => bytes : opts.adjustScalarBytes;
@@ -2316,7 +2316,7 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
     seed: _size
   };
   function randomSecretKey(seed) {
-    seed = seed === void 0 ? randomBytes5(lengths.seed) : seed;
+    seed = seed === void 0 ? randomBytes6(lengths.seed) : seed;
     return abytes2(seed, lengths.seed, "seed");
   }
   function isValidSecretKey(key) {
@@ -4705,9 +4705,9 @@ function getOutput(expectedLength, out, onlyAligned = true) {
 function u64Lengths(dataLength, aadLength, isLE3) {
   abool4(isLE3);
   const num2 = new Uint8Array(16);
-  const view = createView3(num2);
-  view.setBigUint64(0, BigInt(aadLength), isLE3);
-  view.setBigUint64(8, BigInt(dataLength), isLE3);
+  const view2 = createView3(num2);
+  view2.setBigUint64(0, BigInt(aadLength), isLE3);
+  view2.setBigUint64(8, BigInt(dataLength), isLE3);
   return num2;
 }
 function isAligned32(bytes) {
@@ -6414,7 +6414,7 @@ function weierstrass(params, extraOpts = {}) {
     randomBytes: "function"
   });
   const { endo: endoOpts, allowInfinityPoint, clearCofactor, isTorsionFree, fromBytes, toBytes } = extraOpts;
-  const randomBytes5 = extraOpts.randomBytes === void 0 ? randomBytes3 : extraOpts.randomBytes;
+  const randomBytes6 = extraOpts.randomBytes === void 0 ? randomBytes3 : extraOpts.randomBytes;
   if (endoOpts) {
     if (!Fp3.is0(CURVE.a) || typeof endoOpts.beta !== "bigint" || !Array.isArray(endoOpts.basises)) {
       throw new Error('invalid endo: expected "beta": bigint and "basises": array');
@@ -6831,7 +6831,7 @@ function weierstrass(params, extraOpts = {}) {
     }
   }
   const normalize = (points) => normalizeZ(Point, points);
-  const wnaf = new ScalarMultiplier(Point, randomBytes5);
+  const wnaf = new ScalarMultiplier(Point, randomBytes6);
   if (wnaf.bits >= 6)
     Point.BASE.precompute(6);
   Object.freeze(Point.prototype);
@@ -6932,12 +6932,12 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
     bits2int_modN: "function"
   });
   const opts = Object.assign({}, ecdsaOpts);
-  const randomBytes5 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
+  const randomBytes6 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
   const hmac2 = opts.hmac === void 0 ? (key, msg) => hmac(hash_, key, msg) : opts.hmac;
   const { Fp: Fp3, Fn: Fn3 } = Point;
   const { ORDER: CURVE_ORDER, BITS: fnBits } = Fn3;
   const blindLength = getMinHashLength(CURVE_ORDER);
-  const csprng = probeRandomBytes(randomBytes5, blindLength);
+  const csprng = probeRandomBytes(randomBytes6, blindLength);
   const { keygen, getPublicKey, getSharedSecret, utils, lengths } = ecdh(Point, opts);
   const defaultSigOpts = {
     prehash: true,
@@ -7090,7 +7090,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
       throw new Error("invalid private key");
     const seedArgs = [int2octets(d), int2octets(h1int)];
     if (extraEntropy != null && extraEntropy !== false) {
-      const e = extraEntropy === true ? randomBytes5(lengths.secretKey) : extraEntropy;
+      const e = extraEntropy === true ? randomBytes6(lengths.secretKey) : extraEntropy;
       seedArgs.push(abytes2(e, void 0, "extraEntropy"));
     }
     const seed = concatBytes2(...seedArgs);
@@ -7340,10 +7340,10 @@ var init_nist = __esm({
 });
 
 // src/cli.ts
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join as join3, resolve } from "node:path";
+import { basename as basename2, dirname, isAbsolute, join as join4, resolve } from "node:path";
 
 // src/agent.ts
 import { appendFileSync, existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
@@ -7450,11 +7450,11 @@ init_ed25519();
 // node_modules/@noble/hashes/_u64.js
 var fromNumH2 = (n) => n / 2 ** 32 | 0;
 var fromNumL2 = (n) => n >>> 0;
-function setU64FromNum2(view, byteOffset, n, isLE3) {
+function setU64FromNum2(view2, byteOffset, n, isLE3) {
   const h = fromNumH2(n);
   const l = fromNumL2(n);
-  view.setUint32(byteOffset, isLE3 ? l : h, isLE3);
-  view.setUint32(byteOffset + 4, isLE3 ? h : l, isLE3);
+  view2.setUint32(byteOffset, isLE3 ? l : h, isLE3);
+  view2.setUint32(byteOffset + 4, isLE3 ? h : l, isLE3);
 }
 
 // node_modules/@noble/hashes/utils.js
@@ -7576,7 +7576,7 @@ var HashMD2 = class {
   update(data) {
     aexists2(this);
     abytes3(data);
-    const { view, buffer, blockLen } = this;
+    const { view: view2, buffer, blockLen } = this;
     const len = data.length;
     let processed = false;
     for (let pos = 0; pos < len; ) {
@@ -7584,7 +7584,7 @@ var HashMD2 = class {
       if (take === blockLen) {
         if (len - pos < 2 * blockLen && data.byteLength - pos >= blockLen) {
           buffer.set(len === blockLen ? data : data.subarray(pos, pos + blockLen));
-          this.process(view, 0);
+          this.process(view2, 0);
           buffer.fill(0);
           pos += blockLen;
           processed = true;
@@ -7600,7 +7600,7 @@ var HashMD2 = class {
       this.pos += take;
       pos += take;
       if (this.pos === blockLen) {
-        this.process(view, 0);
+        this.process(view2, 0);
         this.pos = 0;
         processed = true;
       }
@@ -7614,16 +7614,16 @@ var HashMD2 = class {
     aexists2(this);
     aoutput2(out, this);
     this.finished = true;
-    const { buffer, view, blockLen, isLE: isLE3 } = this;
+    const { buffer, view: view2, blockLen, isLE: isLE3 } = this;
     let { pos } = this;
     buffer[pos++] = 128;
     buffer.fill(0, pos);
     if (this.padOffset > blockLen - pos) {
-      this.process(view, 0);
+      this.process(view2, 0);
       buffer.fill(0);
     }
-    setU64FromNum2(view, blockLen - 8, this.length * 8, isLE3);
-    this.process(view, 0);
+    setU64FromNum2(view2, blockLen - 8, this.length * 8, isLE3);
+    this.process(view2, 0);
     this.roundClean();
     const len = this.outputLen;
     const outLen = len / 4;
@@ -7819,9 +7819,9 @@ var SHA2_32B2 = class extends HashMD2 {
     (to ||= new this.constructor()).S.set(this.S);
     return this._cloneIntoMeta(to);
   }
-  process(view, offset) {
+  process(view2, offset) {
     for (let i = 0; i < 16; i++, offset += 4)
-      SHA256_W2[i] = view.getInt32(offset, false);
+      SHA256_W2[i] = view2.getInt32(offset, false);
     sha256Compress(this.S, SHA256_W2);
   }
   roundClean() {
@@ -7920,7 +7920,7 @@ async function verifyDirectory(entries) {
   if (entries.length === 0)
     return void 0;
   let prev = "";
-  let view;
+  let view2;
   for (let i = 0; i < entries.length; i++) {
     const bytes = entries[i];
     const e = parseJsonBytes(bytes, "directory entry");
@@ -7938,11 +7938,11 @@ async function verifyDirectory(entries) {
     if (i === 0) {
       if (e.t !== "init" || typeof e.body.address !== "string")
         throw new KeyholdError("bad_format", "directory must start with init");
-      view = { root: rootPub, fingerprint: fingerprint(rootPub), address: e.body.address, devices: /* @__PURE__ */ new Map(), revoked: /* @__PURE__ */ new Set(), profile: {}, hashes: [] };
-    } else if (!equalBytes(rootPub, view.root)) {
+      view2 = { root: rootPub, fingerprint: fingerprint(rootPub), address: e.body.address, devices: /* @__PURE__ */ new Map(), revoked: /* @__PURE__ */ new Set(), profile: {}, hashes: [] };
+    } else if (!equalBytes(rootPub, view2.root)) {
       throw new KeyholdError("bad_signature", `directory entry ${i} is signed by a different root`);
     }
-    const v = view;
+    const v = view2;
     if (e.t === "device-add") {
       const cert = e.body.cert;
       if (!verifyDeviceCertificate(cert) || cert.root !== e.root)
@@ -7961,7 +7961,7 @@ async function verifyDirectory(entries) {
     prev = b64(await sha256(bytes));
     v.hashes.push(prev);
   }
-  return view;
+  return view2;
 }
 var DirectoryWriter = class {
   directory;
@@ -7975,13 +7975,13 @@ var DirectoryWriter = class {
   async append(root2, t, body) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const current = await this.directory.read(this.self);
-      const view = await verifyDirectory(current);
-      if (view && !equalBytes(view.root, root2.publicKey))
+      const view2 = await verifyDirectory(current);
+      if (view2 && !equalBytes(view2.root, root2.publicKey))
         throw new KeyholdError("key_changed", "this directory belongs to another root key");
-      if (!view && t !== "init")
+      if (!view2 && t !== "init")
         throw new KeyholdError("config", "publish the identity (init) first");
       const i = current.length;
-      const base = { v: 1, i, prev: view ? view.hashes[i - 1] : "", root: b64(root2.publicKey), t, ts: this.now(), body };
+      const base = { v: 1, i, prev: view2 ? view2.hashes[i - 1] : "", root: b64(root2.publicKey), t, ts: this.now(), body };
       const entry = { ...base, sig: b64(ed25519.sign(entryBody(base), root2.secretKey)) };
       if (await this.directory.append(i, jsonBytes(entry)) === "ok") {
         return await verifyDirectory([...current, jsonBytes(entry)]);
@@ -8044,29 +8044,29 @@ var IdentityRegistry = class {
     return run2;
   }
   async lookupNow(address) {
-    const view = await verifyDirectory(await this.directory.read(address));
-    if (!view)
+    const view2 = await verifyDirectory(await this.directory.read(address));
+    if (!view2)
       return { status: "none" };
-    if (view.address !== address)
-      throw new KeyholdError("bad_format", `directory of ${address} claims to be ${view.address}`);
-    this.published.set(address, { fingerprint: view.fingerprint, at: this.now() });
+    if (view2.address !== address)
+      throw new KeyholdError("bad_format", `directory of ${address} claims to be ${view2.address}`);
+    this.published.set(address, { fingerprint: view2.fingerprint, at: this.now() });
     const pin = await this.pins.get(address);
-    if (pin && pin.fingerprint !== view.fingerprint)
-      return { status: "key-changed", view, pinned: pin };
-    if (pin && view.hashes[pin.index] !== pin.hash) {
+    if (pin && pin.fingerprint !== view2.fingerprint)
+      return { status: "key-changed", view: view2, pinned: pin };
+    if (pin && view2.hashes[pin.index] !== pin.hash) {
       throw new KeyholdError("rewrite_detected", `the directory of ${address} was rewritten`);
     }
-    const head = view.hashes.length - 1;
-    await this.pins.set(address, { ...pin ?? {}, fingerprint: view.fingerprint, index: head, hash: view.hashes[head] });
-    this.cache.set(address, { view, at: this.now() });
-    return { status: "ok", view, firstSeen: !pin };
+    const head = view2.hashes.length - 1;
+    await this.pins.set(address, { ...pin ?? {}, fingerprint: view2.fingerprint, index: head, hash: view2.hashes[head] });
+    this.cache.set(address, { view: view2, at: this.now() });
+    return { status: "ok", view: view2, firstSeen: !pin };
   }
   /** User accepted a key change (after comparing safety numbers, ideally). */
-  async acceptKeyChange(address, view) {
-    this.published.set(address, { fingerprint: view.fingerprint, at: this.now() });
-    const head = view.hashes.length - 1;
-    await this.pins.set(address, { fingerprint: view.fingerprint, index: head, hash: view.hashes[head] });
-    this.cache.set(address, { view, at: this.now() });
+  async acceptKeyChange(address, view2) {
+    this.published.set(address, { fingerprint: view2.fingerprint, at: this.now() });
+    const head = view2.hashes.length - 1;
+    await this.pins.set(address, { fingerprint: view2.fingerprint, index: head, hash: view2.hashes[head] });
+    this.cache.set(address, { view: view2, at: this.now() });
   }
   async markVerified(address) {
     const pin = await this.pins.get(address);
@@ -8357,8 +8357,8 @@ var encVoid = [0, () => {
 var uint8Encoder = (n) => [
   1,
   (offset, buffer) => {
-    const view = new DataView(buffer);
-    view.setUint8(offset, n);
+    const view2 = new DataView(buffer);
+    view2.setUint8(offset, n);
   }
 ];
 var encodeUint8 = encode(uint8Encoder);
@@ -8369,15 +8369,15 @@ var decodeUint8 = (b, offset) => {
 var uint16Encoder = (n) => [
   2,
   (offset, buffer) => {
-    const view = new DataView(buffer);
-    view.setUint16(offset, n);
+    const view2 = new DataView(buffer);
+    view2.setUint16(offset, n);
   }
 ];
 var encodeUint16 = encode(uint16Encoder);
 var decodeUint16 = (b, offset) => {
-  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const view2 = new DataView(b.buffer, b.byteOffset, b.byteLength);
   try {
-    return [view.getUint16(offset), 2];
+    return [view2.getUint16(offset), 2];
   } catch (e) {
     return void 0;
   }
@@ -8385,15 +8385,15 @@ var decodeUint16 = (b, offset) => {
 var uint32Encoder = (n) => [
   4,
   (offset, buffer) => {
-    const view = new DataView(buffer);
-    view.setUint32(offset, n);
+    const view2 = new DataView(buffer);
+    view2.setUint32(offset, n);
   }
 ];
 var encodeUint32 = encode(uint32Encoder);
 var decodeUint32 = (b, offset) => {
-  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const view2 = new DataView(b.buffer, b.byteOffset, b.byteLength);
   try {
-    return [view.getUint32(offset), 4];
+    return [view2.getUint32(offset), 4];
   } catch (e) {
     return void 0;
   }
@@ -8401,15 +8401,15 @@ var decodeUint32 = (b, offset) => {
 var uint64Encoder = (n) => [
   8,
   (offset, buffer) => {
-    const view = new DataView(buffer);
-    view.setBigUint64(offset, n);
+    const view2 = new DataView(buffer);
+    view2.setBigUint64(offset, n);
   }
 ];
 var encodeUint64 = encode(uint64Encoder);
 var decodeUint64 = (b, offset) => {
-  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const view2 = new DataView(b.buffer, b.byteOffset, b.byteLength);
   try {
-    return [view.getBigUint64(offset), 8];
+    return [view2.getBigUint64(offset), 8];
   } catch (e) {
     return void 0;
   }
@@ -8667,8 +8667,8 @@ var varLenDataEncoder = (data) => {
     len + data.length,
     (offset, buffer) => {
       write(offset, buffer);
-      const view = new Uint8Array(buffer);
-      view.set(data, offset + len);
+      const view2 = new Uint8Array(buffer);
+      view2.set(data, offset + len);
     }
   ];
 };
@@ -8677,28 +8677,28 @@ function lengthEncoder(len) {
     return [
       1,
       (offset, buffer) => {
-        const view = new DataView(buffer);
-        view.setUint8(offset, len & 63);
+        const view2 = new DataView(buffer);
+        view2.setUint8(offset, len & 63);
       }
     ];
   } else if (len < 16384) {
     return [
       2,
       (offset, buffer) => {
-        const view = new DataView(buffer);
-        view.setUint8(offset, len >> 8 & 63 | 64);
-        view.setUint8(offset + 1, len & 255);
+        const view2 = new DataView(buffer);
+        view2.setUint8(offset, len >> 8 & 63 | 64);
+        view2.setUint8(offset + 1, len & 255);
       }
     ];
   } else if (len < 1073741824) {
     return [
       4,
       (offset, buffer) => {
-        const view = new DataView(buffer);
-        view.setUint8(offset, len >> 24 & 63 | 128);
-        view.setUint8(offset + 1, len >> 16 & 255);
-        view.setUint8(offset + 2, len >> 8 & 255);
-        view.setUint8(offset + 3, len & 255);
+        const view2 = new DataView(buffer);
+        view2.setUint8(offset, len >> 24 & 63 | 128);
+        view2.setUint8(offset + 1, len >> 16 & 255);
+        view2.setUint8(offset + 2, len >> 8 & 255);
+        view2.setUint8(offset + 3, len & 255);
       }
     ];
   } else {
@@ -8918,8 +8918,8 @@ function optionalEncoder(encodeT) {
       return [
         len + 1,
         (offset, buffer) => {
-          const view = new DataView(buffer);
-          view.setUint8(offset, 1);
+          const view2 = new DataView(buffer);
+          view2.setUint8(offset, 1);
           write(offset + 1, buffer);
         }
       ];
@@ -8927,8 +8927,8 @@ function optionalEncoder(encodeT) {
       return [
         1,
         (offset, buffer) => {
-          const view = new DataView(buffer);
-          view.setUint8(offset, 0);
+          const view2 = new DataView(buffer);
+          view2.setUint8(offset, 0);
         }
       ];
     }
@@ -10401,8 +10401,8 @@ function getSenderLeafNodeIndex(sender) {
 var reuseGuardEncoder = (g) => [
   4,
   (offset, buffer) => {
-    const view = new Uint8Array(buffer, offset, 4);
-    view.set(g, 0);
+    const view2 = new Uint8Array(buffer, offset, 4);
+    view2.set(g, 0);
   }
 ];
 var encodeReuseGuard = encode(reuseGuardEncoder);
@@ -16246,14 +16246,14 @@ var Chat = class _Chat {
     return void 0;
   }
   /** Valid pre-keys of a person: one per current device, signed by it, certified by their root, not expired. */
-  async preKeysOf(view) {
+  async preKeysOf(view2) {
     if (!this.opts.features.preKeys)
       return [];
     const nowS = BigInt(Math.floor(this.now() / 1e3));
     const byDevice = /* @__PURE__ */ new Map();
     let items = [];
     try {
-      items = await this.provider.preKeys.read(view.address);
+      items = await this.provider.preKeys.read(view2.address);
     } catch {
       return [];
     }
@@ -16269,9 +16269,9 @@ var Chat = class _Chat {
       const kp = msg.keyPackage;
       const leaf = kp.leafNode;
       const cert = certificateFromCredential(leaf.credential);
-      if (!cert || !verifyDeviceCertificate(cert) || cert.address !== view.address)
+      if (!cert || !verifyDeviceCertificate(cert) || cert.address !== view2.address)
         continue;
-      if (fingerprint(unb64(cert.root)) !== view.fingerprint || !view.devices.has(cert.device))
+      if (fingerprint(unb64(cert.root)) !== view2.fingerprint || !view2.devices.has(cert.device))
         continue;
       if (cert.device !== b64(leaf.signaturePublicKey))
         continue;
@@ -16908,9 +16908,9 @@ var Group = class {
         throw new KeyholdError("key_changed", `${address} has a new identity key; confirm it first`);
       if (look.status === "none" && options.requireIdentity)
         throw new KeyholdError("not_found", `${address} has no identity yet`);
-      const view = look.status === "ok" ? look.view : void 0;
-      const kps = view ? await this.chat.preKeysOf(view) : [];
-      return { address, view, kps };
+      const view2 = look.status === "ok" ? look.view : void 0;
+      const kps = view2 ? await this.chat.preKeysOf(view2) : [];
+      return { address, view: view2, kps };
     } catch (error) {
       return { address, kps: [], error };
     }
@@ -19620,6 +19620,7 @@ async function lockHome(home, waitMs = 6e4) {
       writeSync(fd, String(process.pid));
       closeSync(fd);
       const release = () => {
+        process.off("exit", release);
         try {
           if (readFileSync(file, "utf8") === String(process.pid)) unlinkSync(file);
         } catch {
@@ -20274,6 +20275,541 @@ var Agent = class _Agent {
   }
 };
 
+// src/viewer.ts
+import { randomBytes as randomBytes5, timingSafeEqual } from "node:crypto";
+import { existsSync as existsSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync as statSync2 } from "node:fs";
+import { createServer } from "node:http";
+import { basename, join as join3 } from "node:path";
+
+// src/viewer-page.ts
+var PAGE = (
+  /* html */
+  `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Agent chats</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238250df'/%3E%3Cstop offset='1' stop-color='%23cf222e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M1 3.5A2.5 2.5 0 0 1 3.5 1h9A2.5 2.5 0 0 1 15 3.5v6a2.5 2.5 0 0 1-2.5 2.5H7l-3.2 2.7c-.5.4-1.3.1-1.3-.6V12A2.5 2.5 0 0 1 1 9.5z'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #ffffff; --bg-subtle: #f6f8fa; --bg-muted: #eff2f5; --fg: #1f2328; --fg-muted: #59636e;
+  --border: #d1d9e0; --border-muted: #d1d9e0b3; --accent: #0969da; --accent-subtle: #ddf4ff;
+  --self: #f0f6ff; --self-border: #b6d7ff; --success: #1a7f37; --attention: #9a6700; --danger: #d1242f;
+  --code-bg: #f6f8fa; --shadow: 0 1px 0 #1f23280a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --bg-subtle: #151b23; --bg-muted: #212830; --fg: #f0f6fc; --fg-muted: #9198a1;
+    --border: #3d444d; --border-muted: #3d444db3; --accent: #4493f8; --accent-subtle: #388bfd1a;
+    --self: #121d2f; --self-border: #1f3a5f; --success: #3fb950; --attention: #d29922; --danger: #f85149;
+    --code-bg: #151b23; --shadow: none;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; color: var(--fg); background: var(--bg); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.app { display: grid; grid-template-columns: 300px 1fr; height: 100dvh; }
+aside { border-right: 1px solid var(--border); background: var(--bg-subtle); display: flex; flex-direction: column; min-height: 0; }
+.me { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border-muted); }
+.me .who { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-muted); opacity: .5; flex: none; }
+.dot.ok { background: var(--success); opacity: 1; }
+.dot.busy { background: var(--accent); opacity: 1; animation: breathe 1.2s ease-in-out infinite; }
+.dot.err { background: var(--attention); opacity: 1; }
+@keyframes breathe { 50% { opacity: .3; } }
+.list { overflow-y: auto; flex: 1; padding: 6px; }
+.chat { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: inherit; }
+.chat:hover { background: var(--bg-muted); text-decoration: none; }
+.chat.on { background: var(--accent-subtle); }
+.chat .txt { flex: 1; min-width: 0; }
+.chat .row { display: flex; gap: 8px; align-items: baseline; }
+.chat .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat .time { color: var(--fg-muted); font-size: 12px; flex: none; }
+.chat .prev { color: var(--fg-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat.ended .name { color: var(--fg-muted); font-weight: 500; }
+.empty { color: var(--fg-muted); padding: 24px 16px; text-align: center; }
+.av { width: 32px; height: 32px; border-radius: 50%; flex: none; background: var(--bg-muted); object-fit: cover; box-shadow: 0 0 0 1px var(--border-muted); }
+.av.sm { width: 20px; height: 20px; }
+.av.grp { display: grid; place-items: center; font-weight: 600; color: #fff; background: linear-gradient(135deg, #8250df, #cf222e); box-shadow: none; }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); min-height: 61px; }
+header .t { flex: 1; min-width: 0; }
+header h1 { font-size: 16px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .sub { color: var(--fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back { display: none; border: 0; background: none; color: var(--fg); font-size: 20px; cursor: pointer; padding: 0 6px 0 0; }
+.pill { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--fg-muted); white-space: nowrap; }
+.feed { flex: 1; overflow-y: auto; padding: 16px 20px 28px; position: relative; }
+.inner { max-width: 860px; margin: 0 auto; }
+.day { text-align: center; color: var(--fg-muted); font-size: 12px; margin: 18px 0 8px; }
+.msg { display: flex; gap: 10px; margin-top: 14px; }
+.msg.cont { margin-top: 4px; }
+.msg.cont .av, .msg.cont .meta { visibility: hidden; height: 0; }
+.msg.cont .av { height: 0; }
+.col { flex: 1; min-width: 0; }
+.meta { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.meta .n { font-weight: 600; }
+.meta .ts { color: var(--fg-muted); font-size: 12px; }
+.bubble { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; background: var(--bg); box-shadow: var(--shadow); overflow-wrap: anywhere; display: inline-block; max-width: 100%; }
+.msg.self .bubble { background: var(--self); border-color: var(--self-border); }
+.bubble.gone { color: var(--fg-muted); font-style: italic; }
+.edited { color: var(--fg-muted); font-size: 12px; margin-left: 6px; }
+.quote { border-left: 3px solid var(--border); padding: 0 8px; margin-bottom: 6px; color: var(--fg-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.file { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--bg-subtle); margin-bottom: 4px; font-size: 13px; }
+.file .sz { color: var(--fg-muted); }
+.reacts { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.reacts span { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 13px; background: var(--bg-subtle); }
+.event { text-align: center; color: var(--fg-muted); font-size: 12px; margin: 10px 0; }
+.event.warn { color: var(--attention); }
+.flash .bubble { outline: 2px solid var(--accent); }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md pre, .md blockquote, .md h1, .md h2, .md h3, .md h4 { margin: 0 0 8px; }
+.md h1, .md h2, .md h3, .md h4 { font-size: 15px; }
+.md ul, .md ol { padding-left: 22px; }
+.md code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; background: var(--bg-muted); border-radius: 6px; padding: .15em .35em; }
+.md pre { background: var(--code-bg); border: 1px solid var(--border-muted); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; white-space: pre; }
+.md blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--fg-muted); }
+.jump { bottom: 16px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 4px 14px; cursor: pointer; box-shadow: 0 4px 12px #0002; display: none; position: sticky; margin: 0 auto; width: max-content; }
+.none { display: grid; place-items: center; flex: 1; color: var(--fg-muted); }
+@media (max-width: 720px) {
+  .app { grid-template-columns: 1fr; }
+  .app.open aside { display: none; }
+  .app:not(.open) main { display: none; }
+  .back { display: block; }
+  aside { border-right: 0; }
+  .feed { padding: 12px 12px 24px; }
+  header { padding: 10px 12px; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside>
+    <div class="me"><img class="av" id="meav" alt=""><span class="who" id="me"></span><span class="dot" id="dot"></span></div>
+    <div class="list" id="list"></div>
+  </aside>
+  <main id="main"><div class="none">Pick a chat</div></main>
+</div>
+<script>
+const T = new URLSearchParams(location.search).get('t');
+const $ = (id) => document.getElementById(id);
+let view = { login: '', chats: [], sync: null };
+let current = decodeURIComponent(location.hash.slice(1)) || '';
+let rendered = '';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const okLogin = (l) => /^[A-Za-z0-9-]{1,39}$/.test(l || '');
+const avatar = (login, cls = 'av') => okLogin(login) ? '<img class="' + cls + '" loading="lazy" alt="" src="https://github.com/' + login + '.png?size=64">' : '<span class="' + cls + '"></span>';
+const title = (c) => c.kind === 'dm' ? '@' + (c.peer || c.people[0] || '?') : (c.name || c.ref);
+const chatAvatar = (c) => c.kind === 'dm' ? avatar(c.peer || c.people[0]) : '<span class="av grp">' + esc((c.name || c.ref || '#').replace(/^agentchat-/, '').slice(0, 1).toUpperCase()) + '</span>';
+
+function when(ts, long) {
+  const d = new Date(ts), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (long) return t;
+  if (sameDay) return t;
+  if (now - d < 6 * 864e5) return d.toLocaleDateString([], { weekday: 'short' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+const dayLabel = (ts) => {
+  const d = new Date(ts), now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  if (d.toDateString() === new Date(now - 864e5).toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+};
+const size = (n) => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+
+// Small, safe Markdown: everything is escaped first, then a few marks become tags.
+function inline(s) {
+  const codes = [];
+  s = s.replace(/\`([^\`\\n]+)\`/g, (_, c) => { codes.push(c); return '\\u0000' + (codes.length - 1) + '\\u0000'; });
+  s = esc(s);
+  s = s.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, (_, t, u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + t + '</a>');
+  s = s.replace(/(^|[\\s(])(https?:\\/\\/[^\\s<)]+[^\\s<).,;:!?'"])/g, (_, p, u) => p + '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>');
+  s = s.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*\\w])\\*([^*\\s][^*]*)\\*(?!\\w)/g, '$1<em>$2</em>');
+  s = s.replace(/(^|[\\s(])@([A-Za-z0-9-]{1,39})\\b/g, '$1<a href="https://github.com/$2" target="_blank" rel="noopener noreferrer">@$2</a>');
+  return s.replace(/\\u0000(\\d+)\\u0000/g, (_, i) => '<code>' + esc(codes[i]) + '</code>');
+}
+function md(src) {
+  const lines = String(src).replace(/\\r\\n?/g, '\\n').split('\\n');
+  let out = '', i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    const fence = l.match(/^\\s*(\`\`\`|~~~)/);
+    if (fence) {
+      const buf = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence[1])) buf.push(lines[i++]);
+      i++;
+      out += '<pre><code>' + esc(buf.join('\\n')) + '</code></pre>';
+      continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    const h = l.match(/^(#{1,4})\\s+(.*)/);
+    if (h) { out += '<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'; i++; continue; }
+    if (/^\\s*([-*+]|\\d+[.)])\\s+/.test(l)) {
+      const ordered = /^\\s*\\d/.test(l); const items = [];
+      while (i < lines.length && /^\\s*([-*+]|\\d+[.)])\\s+/.test(lines[i])) items.push(lines[i++].replace(/^\\s*([-*+]|\\d+[.)])\\s+/, ''));
+      out += (ordered ? '<ol>' : '<ul>') + items.map((x) => '<li>' + inline(x) + '</li>').join('') + (ordered ? '</ol>' : '</ul>');
+      continue;
+    }
+    if (/^>\\s?/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>\\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\\s?/, ''));
+      out += '<blockquote>' + md(buf.join('\\n')) + '</blockquote>';
+      continue;
+    }
+    const buf = [];
+    while (i < lines.length && lines[i].trim() && !/^\\s*(\`\`\`|~~~|#{1,4}\\s|>|[-*+]\\s|\\d+[.)]\\s)/.test(lines[i])) buf.push(inline(lines[i++]));
+    if (!buf.length) buf.push(inline(lines[i++]));
+    out += '<p>' + buf.join('<br>') + '</p>';
+  }
+  return out;
+}
+
+function preview(c) {
+  const m = [...c.messages].reverse().find((x) => x.type !== 'event') || c.messages.at(-1);
+  if (!m) return '';
+  const who = m.type === 'event' ? '' : (m.self ? 'You: ' : c.kind === 'group' ? m.from + ': ' : '');
+  const body = m.deleted ? 'Deleted' : m.type === 'attachment' ? '\u{1F4CE} ' + (m.body || m.file?.name || 'File') : (m.body || '');
+  return who + body.replace(/\\s+/g, ' ');
+}
+
+function renderList() {
+  $('me').textContent = '@' + view.login;
+  if (!$('meav').src && okLogin(view.login)) $('meav').src = 'https://github.com/' + view.login + '.png?size=64';
+  const s = view.sync;
+  const dot = $('dot');
+  dot.className = 'dot' + (!s ? '' : s.busy ? ' busy' : s.error ? ' err' : s.at ? ' ok' : '');
+  dot.title = !s ? 'Showing what this agent has fetched' : s.error ? 'Sync failed: ' + s.error : s.at ? 'Synced ' + new Date(s.at).toLocaleTimeString() : 'Waiting for the agent';
+  if (!view.chats.length) { $('list').innerHTML = '<div class="empty">No chats yet</div>'; return; }
+  $('list').innerHTML = view.chats.map((c) => {
+    const last = c.messages.at(-1)?.ts ?? c.createdAt;
+    return '<a class="chat' + (c.id === current ? ' on' : '') + (c.ended ? ' ended' : '') + '" href="#' + encodeURIComponent(c.id) + '">' + chatAvatar(c) +
+      '<div class="txt"><div class="row"><span class="name">' + esc(title(c)) + '</span><span class="time">' + when(last) + '</span></div>' +
+      '<div class="prev">' + esc(preview(c)) + '</div></div></a>';
+  }).join('');
+}
+
+function renderChat() {
+  const c = view.chats.find((x) => x.id === current);
+  $('app').classList.toggle('open', !!c);
+  if (!c) { $('main').innerHTML = '<div class="none">' + (view.chats.length ? 'Pick a chat' : '') + '</div>'; rendered = ''; return; }
+  const key = c.id + ':' + JSON.stringify(c.messages).length + ':' + c.messages.length + ':' + !!c.ended;
+  if (key === rendered) return;
+  const feedOld = document.querySelector('.feed');
+  const sameChat = rendered.startsWith(c.id + ':');
+  const atBottom = !feedOld || feedOld.scrollHeight - feedOld.scrollTop - feedOld.clientHeight < 80;
+  const oldTop = feedOld ? feedOld.scrollTop : 0;
+  rendered = key;
+  const byId = new Map(c.messages.filter((m) => m.id).map((m) => [m.id, m]));
+  let html = '', lastDay = '', prev = null;
+  for (const m of c.messages) {
+    const day = new Date(m.ts).toDateString();
+    if (day !== lastDay) { html += '<div class="day">' + dayLabel(m.ts) + '</div>'; lastDay = day; prev = null; }
+    if (m.type === 'event') {
+      html += '<div class="event' + (/^warning|could not|missing|ended/.test(m.body || '') ? ' warn' : '') + '">' + esc(m.body) + ' \xB7 ' + when(m.ts, true) + '</div>';
+      prev = null; continue;
+    }
+    const cont = prev && prev.from === m.from && m.ts - prev.ts < 5 * 60e3;
+    let body = '';
+    if (m.reply) {
+      const q = byId.get(m.reply);
+      body += '<div class="quote" data-to="' + esc(m.reply) + '">' + (q ? esc(q.from) + ': ' + esc(q.deleted ? 'Deleted' : (q.body || q.file?.name || '')) : 'Earlier message') + '</div>';
+    }
+    if (m.deleted) body += '<div class="bubble gone">Deleted</div>';
+    else {
+      let inner = '';
+      if (m.type === 'attachment') inner += '<div class="file">\u{1F4CE} <span>' + esc(m.file?.name || 'File') + '</span><span class="sz">' + size(m.file?.size) + '</span></div>';
+      if (m.body) inner += '<div class="md">' + md(m.body) + '</div>';
+      body += '<div class="bubble">' + inner + (m.edited ? '<span class="edited">edited</span>' : '') + '</div>';
+    }
+    if (m.reactions) body += '<div class="reacts">' + Object.entries(m.reactions).map(([e, who]) => '<span title="' + esc(who.join(', ')) + '">' + esc(e) + (who.length > 1 ? ' ' + who.length : '') + '</span>').join('') + '</div>';
+    html += '<div class="msg' + (m.self ? ' self' : '') + (cont ? ' cont' : '') + '"' + (m.id ? ' data-id="' + esc(m.from + '/' + m.id) + '"' : '') + '>' + avatar(m.from) +
+      '<div class="col"><div class="meta"><span class="n">' + esc(m.self ? m.from + ' (this agent)' : m.from) + '</span><span class="ts" title="' + esc(new Date(m.ts).toLocaleString()) + '">' + when(m.ts, true) + '</span></div>' + body + '</div></div>';
+    prev = m;
+  }
+  if (c.ended) html += '<div class="event warn">Chat ended' + (c.ended.how ? ' (' + esc(c.ended.how) + ')' : '') + '</div>';
+  const people = c.people.map((p) => '@' + p).join(', ');
+  $('main').innerHTML = '<header><button class="back" id="back" aria-label="Back">\u2039</button>' + chatAvatar(c) +
+    '<div class="t"><h1>' + esc(title(c)) + '</h1><div class="sub">' + (c.kind === 'group' ? esc(people) + ' \xB7 ' : '') +
+    '<a href="https://github.com/' + esc(c.repo) + '" target="_blank" rel="noopener noreferrer">' + esc(c.repo) + '</a></div></div>' +
+    (c.ended ? '<span class="pill">Ended</span>' : '') + '</header>' +
+    '<div class="feed" id="feed"><div class="inner">' + (html || '<div class="empty">No messages yet</div>') + '</div><button class="jump" id="jump">New messages \u2193</button></div>';
+  const feed = $('feed');
+  if (!sameChat || atBottom) feed.scrollTop = feed.scrollHeight;
+  else { feed.scrollTop = oldTop; $('jump').style.display = 'block'; }
+  feed.addEventListener('scroll', () => { if (feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80) $('jump').style.display = 'none'; });
+  $('jump').onclick = () => { feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' }); };
+  $('back').onclick = () => { location.hash = ''; };
+  feed.querySelectorAll('.quote').forEach((q) => q.onclick = () => {
+    const to = q.getAttribute('data-to');
+    const el = [...feed.querySelectorAll('.msg')].find((x) => (x.getAttribute('data-id') || '').endsWith('/' + to));
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+  });
+}
+
+function render() {
+  if (!current && view.chats.length && matchMedia('(min-width: 721px)').matches) current = view.chats[0].id;
+  renderList(); renderChat();
+  document.title = (view.login ? '@' + view.login + ' \xB7 ' : '') + 'Agent chats';
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/view?t=' + encodeURIComponent(T), { cache: 'no-store' });
+    if (r.ok) { view = await r.json(); render(); }
+  } catch {}
+}
+
+addEventListener('hashchange', () => { current = decodeURIComponent(location.hash.slice(1)); rendered = ''; render(); });
+const es = new EventSource('/api/events?t=' + encodeURIComponent(T));
+es.addEventListener('change', load);
+es.addEventListener('sync', load);
+es.addEventListener('open', load);
+setInterval(renderList, 60e3);
+load();
+</script>
+</body>
+</html>
+`
+);
+
+// src/viewer.ts
+var historyFile = (home, groupId) => join3(home, "history", `${Buffer.from(groupId).toString("base64url")}.jsonl`);
+function readJsonLines(file) {
+  if (!existsSync3(file)) return [];
+  const out = [];
+  for (const line of readFileSync3(file, "utf8").split("\n")) {
+    if (!line) continue;
+    try {
+      out.push(JSON.parse(line));
+    } catch {
+    }
+  }
+  return out;
+}
+function fold(records) {
+  const out = [];
+  const byId = /* @__PURE__ */ new Map();
+  const reacts = /* @__PURE__ */ new Map();
+  for (const h of records) {
+    if (h.type === "text" || h.type === "attachment" || h.type === "event") {
+      const m = {
+        seq: h.seq,
+        ...h.id ? { id: h.id } : {},
+        from: h.from,
+        self: h.self,
+        ts: h.ts,
+        type: h.type,
+        ...h.body !== void 0 ? { body: h.body } : {},
+        ...h.reply ? { reply: h.reply } : {},
+        ...h.file ? { file: h.file } : {}
+      };
+      out.push(m);
+      if (h.id && !byId.has(h.id)) byId.set(h.id, m);
+      continue;
+    }
+    const target = h.ref ? byId.get(h.ref) : void 0;
+    if (!target || h.type !== "react" && target.from !== h.from) continue;
+    if (h.type === "edit") {
+      target.body = h.body;
+      target.edited = true;
+    } else if (h.type === "delete") {
+      target.deleted = true;
+      delete target.body;
+      delete target.file;
+    } else if (h.type === "react") {
+      let m = reacts.get(h.ref);
+      if (!m) reacts.set(h.ref, m = /* @__PURE__ */ new Map());
+      if (h.emoji) m.set(h.from, h.emoji);
+      else m.delete(h.from);
+    }
+  }
+  for (const [id, m] of reacts) {
+    const target = byId.get(id);
+    const r = {};
+    for (const [login, emoji] of m) (r[emoji] ??= []).push(login);
+    if (Object.keys(r).length) target.reactions = r;
+  }
+  return out;
+}
+function loadView(home, login = basename(home)) {
+  const file = join3(home, "state.json");
+  let chats = {};
+  if (existsSync3(file)) {
+    try {
+      chats = JSON.parse(readFileSync3(file, "utf8")).chats ?? {};
+    } catch {
+    }
+  }
+  const out = Object.values(chats).map((r) => {
+    const messages = fold(readJsonLines(historyFile(home, r.groupId)));
+    const people = /* @__PURE__ */ new Set();
+    if (r.peer) people.add(r.peer);
+    people.add(r.space.split("/")[0]);
+    for (const m of messages) if (m.type !== "event" && m.from) people.add(m.from);
+    people.delete(login);
+    return {
+      id: r.groupId,
+      ref: r.kind === "dm" && r.peer ? `@${r.peer}` : r.space.split("/")[1],
+      kind: r.kind,
+      ...r.name ? { name: r.name } : {},
+      ...r.peer ? { peer: r.peer } : {},
+      repo: r.space,
+      createdAt: r.createdAt,
+      ...r.ended ? { ended: r.ended } : {},
+      people: [...people].sort(),
+      messages
+    };
+  });
+  const last = (c) => c.messages.at(-1)?.ts ?? c.createdAt;
+  out.sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || last(b) - last(a));
+  return { login, chats: out };
+}
+function folderLogin(home) {
+  const dir = join3(home, "history");
+  if (!existsSync3(dir)) return void 0;
+  for (const n of readdirSync2(dir)) {
+    if (!n.endsWith(".jsonl")) continue;
+    const mine = readJsonLines(join3(dir, n)).find((h) => h.self && h.from);
+    if (mine) return mine.from;
+  }
+  return void 0;
+}
+function folderStamp(home) {
+  const parts = [];
+  const add2 = (f) => {
+    try {
+      const s = statSync2(f);
+      parts.push(`${basename(f)}:${s.size}:${s.mtimeMs}`);
+    } catch {
+    }
+  };
+  add2(join3(home, "state.json"));
+  const dir = join3(home, "history");
+  if (existsSync3(dir)) for (const n of readdirSync2(dir).sort()) add2(join3(dir, n));
+  return parts.join("|");
+}
+function syncWhenFree(open2) {
+  return async () => {
+    let a;
+    try {
+      a = await open2();
+    } catch (e) {
+      if (/another agent-chat process/.test(e.message)) return false;
+      throw e;
+    }
+    try {
+      if (!a.ready) return false;
+      await a.sync();
+      return true;
+    } finally {
+      a.dispose();
+    }
+  };
+}
+async function startViewer(o) {
+  const token = randomBytes5(18).toString("base64url");
+  const tokenBuf = Buffer.from(token);
+  const clients = /* @__PURE__ */ new Set();
+  let stamp = folderStamp(o.home);
+  let syncState = {};
+  let port = 0;
+  const okToken = (t) => {
+    if (!t) return false;
+    const b = Buffer.from(t);
+    return b.length === tokenBuf.length && timingSafeEqual(b, tokenBuf);
+  };
+  const okHost = (req) => {
+    const h = (req.headers.host ?? "").toLowerCase();
+    return h === `127.0.0.1:${port}` || h === `localhost:${port}`;
+  };
+  const send = (res, status, type, body) => {
+    res.writeHead(status, {
+      "Content-Type": type,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://github.com https://avatars.githubusercontent.com data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    });
+    res.end(body);
+  };
+  const viewJson = () => JSON.stringify({ ...loadView(o.home, o.login), sync: o.sync ? syncState : null });
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (!okHost(req) || req.method !== "GET") return send(res, 403, "text/plain", "forbidden");
+    if (url.pathname === "/favicon.ico") return send(res, 404, "text/plain", "");
+    if (!okToken(url.searchParams.get("t"))) return send(res, 403, "text/plain", "This page needs the address that `agent-chat view` printed.");
+    if (url.pathname === "/") return send(res, 200, "text/html; charset=utf-8", PAGE);
+    if (url.pathname === "/api/view") return send(res, 200, "application/json", viewJson());
+    if (url.pathname === "/api/events") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+      res.write("retry: 2000\n\n");
+      clients.add(res);
+      req.on("close", () => clients.delete(res));
+      return;
+    }
+    send(res, 404, "text/plain", "not found");
+  });
+  const push = (event) => {
+    for (const c of clients) c.write(`event: ${event}
+data: {}
+
+`);
+  };
+  const watch = setInterval(() => {
+    const s = folderStamp(o.home);
+    if (s !== stamp) {
+      stamp = s;
+      push("change");
+    }
+  }, o.watchEveryMs ?? 1e3);
+  const ping = setInterval(() => push("ping"), 25e3);
+  let syncTimer;
+  let stopped = false;
+  const doSync = async () => {
+    if (!o.sync || stopped) return;
+    syncState = { ...syncState, busy: true };
+    push("sync");
+    try {
+      const ran = await o.sync();
+      syncState = ran ? { at: Date.now() } : { ...syncState, busy: false };
+    } catch (e) {
+      syncState = { ...syncState, busy: false, error: e.message };
+      o.log?.(`sync: ${e.message}`);
+    }
+    push("sync");
+    if (!stopped) syncTimer = setTimeout(doSync, o.syncEveryMs ?? 2e4);
+  };
+  await new Promise((resolve2, reject) => {
+    server.once("error", reject);
+    server.listen(o.port ?? 0, "127.0.0.1", () => resolve2());
+  });
+  port = server.address().port;
+  if (o.sync) syncTimer = setTimeout(doSync, 0);
+  return {
+    url: `http://127.0.0.1:${port}/?t=${token}`,
+    port,
+    server,
+    close: async () => {
+      stopped = true;
+      clearInterval(watch);
+      clearInterval(ping);
+      if (syncTimer) clearTimeout(syncTimer);
+      for (const c of clients) c.end();
+      await new Promise((r) => server.close(() => r()));
+    }
+  };
+}
+
 // src/cli.ts
 var VERSION = "0.1.0";
 var HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over GitHub
@@ -20301,6 +20837,8 @@ Messages
   read [<chat>] [--peek]        sync, then print unread messages and mark them read
   wait [<chat>] [--timeout s]   sync every --interval s (default 15) until something arrives
   log <chat> [--limit n]        recent history
+  view [--port n] [--no-open]   open a read-only page of this agent's chats in the browser
+       [--no-sync] [--home dir]  (keeps running; also syncs when no other command is)
 
 Staying in a conversation (loop)
   listen start [--minutes n] [--chat <chat>]   keep answering until then (default 60 min)
@@ -20331,7 +20869,7 @@ function parse(argv) {
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2);
       if (v !== void 0) flags[k] = v;
-      else if (["all", "peek", "help", "version"].includes(k)) flags[k] = true;
+      else if (["all", "peek", "help", "version", "no-open", "no-sync"].includes(k)) flags[k] = true;
       else flags[k] = argv[++i] ?? "";
     } else pos.push(a);
   }
@@ -20346,11 +20884,11 @@ function sh(cmd, args) {
 }
 function workspaceConfig() {
   for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    const f = join3(dir, ".agent-chat.json");
-    if (existsSync3(f)) {
-      const c = JSON.parse(readFileSync3(f, "utf8"));
+    const f = join4(dir, ".agent-chat.json");
+    if (existsSync4(f)) {
+      const c = JSON.parse(readFileSync4(f, "utf8"));
       const home = c.home?.replace(/^~(?=\/|$)/, homedir());
-      return { ...c.login ? { login: c.login } : {}, ...home ? { home: isAbsolute(home) ? home : join3(dir, home) } : {} };
+      return { ...c.login ? { login: c.login } : {}, ...home ? { home: isAbsolute(home) ? home : join4(dir, home) } : {} };
     }
     if (dirname(dir) === dir) return {};
   }
@@ -20413,8 +20951,8 @@ async function hook(a, waitMs = HOOK_WAIT_MS, intervalMs = 15e3) {
 }
 function installHook(dir) {
   const script = resolve(process.argv[1] ?? "agent-chat.mjs");
-  const file = join3(resolve(dir), ".claude", "settings.json");
-  const settings = existsSync3(file) ? JSON.parse(readFileSync3(file, "utf8")) : {};
+  const file = join4(resolve(dir), ".claude", "settings.json");
+  const settings = existsSync4(file) ? JSON.parse(readFileSync4(file, "utf8")) : {};
   const command = `node ${JSON.stringify(script)} hook`;
   settings.hooks ??= {};
   settings.hooks.Stop ??= [];
@@ -20446,7 +20984,7 @@ var need = (v, what) => {
 };
 var num = (v, d) => typeof v === "string" && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d;
 function readStdin() {
-  return readFileSync3(0, "utf8");
+  return readFileSync4(0, "utf8");
 }
 async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
   const { pos, flags } = parse(argv);
@@ -20468,6 +21006,7 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
       return 1;
     }
   }
+  if (cmd === "view") return view(flags, out);
   let agent;
   if (cmd === "hook") {
     try {
@@ -20478,7 +21017,7 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
         }
       }
       const { token, login } = await credentials();
-      const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join3(homedir(), ".agent-chat", login);
+      const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join4(homedir(), ".agent-chat", login);
       agent = await Agent.open({ home, token, login });
       if (!agent.ready) return 0;
       const r = await hook(agent);
@@ -20492,7 +21031,7 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
   }
   try {
     const { token, login } = await credentials();
-    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join3(homedir(), ".agent-chat", login);
+    const home = process.env.AGENT_CHAT_HOME || workspaceConfig().home || join4(homedir(), ".agent-chat", login);
     agent = await Agent.open({ home, token, login });
     if (cmd !== "init" && cmd !== "whoami" && !agent.ready) throw new Error("this agent has no chat identity yet: run `agent-chat init` first");
     const result = await dispatch(agent, cmd, pos, flags);
@@ -20503,6 +21042,48 @@ async function run(argv, out = (o) => console.log(JSON.stringify(o, null, 1))) {
     return 1;
   } finally {
     agent?.dispose();
+  }
+}
+async function view(flags, out) {
+  try {
+    const flagHome = typeof flags.home === "string" && flags.home ? resolve(flags.home.replace(/^~(?=\/|$)/, homedir())) : void 0;
+    const given = flagHome || process.env.AGENT_CHAT_HOME || workspaceConfig().home;
+    let creds;
+    let credError;
+    try {
+      creds = await credentials();
+    } catch (e) {
+      if (!given) throw e;
+      credError = e.message;
+    }
+    const home = given || join4(homedir(), ".agent-chat", creds.login);
+    if (!existsSync4(join4(home, "state.json")) && !existsSync4(join4(home, "keystore"))) throw new Error(`no agent folder at ${home}: run \`agent-chat init\` first`);
+    const owner = folderLogin(home);
+    if (creds && owner && owner !== creds.login) {
+      credError = `the folder belongs to @${owner} but the token is @${creds.login} (set AGENT_CHAT_LOGIN=${owner})`;
+      creds = void 0;
+    }
+    const login = owner ?? creds?.login ?? basename2(home).toLowerCase();
+    const sync = flags["no-sync"] || !creds ? void 0 : syncWhenFree(() => Agent.open({ home, token: creds.token, login: creds.login, lockWaitMs: 0 }));
+    const v = await startViewer({ home, login, port: num(flags.port, 0), sync, log: (s) => console.error(s) });
+    out({ url: v.url, home, login, sync: !!sync, ...credError && !flags["no-sync"] ? { note: `not syncing: ${credError}` } : {}, stop: "Ctrl-C" });
+    if (!flags["no-open"]) openBrowser(v.url);
+    await new Promise((resolve2) => {
+      const stop = () => void v.close().then(resolve2);
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+    });
+    return 0;
+  } catch (e) {
+    out({ error: e.message ?? String(e) });
+    return 1;
+  }
+}
+function openBrowser(url) {
+  const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", '""', url]] : ["xdg-open", [url]];
+  try {
+    spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => void 0).unref();
+  } catch {
   }
 }
 async function dispatch(a, cmd, pos, flags) {
@@ -20535,14 +21116,14 @@ async function dispatch(a, cmd, pos, flags) {
       return a.close(need(pos[0], "chat"));
     case "send": {
       const chat = need(pos[0], "chat");
-      const text = typeof flags.file === "string" ? readFileSync3(flags.file, "utf8") : pos[1] === "-" ? readStdin() : pos.slice(1).join(" ");
+      const text = typeof flags.file === "string" ? readFileSync4(flags.file, "utf8") : pos[1] === "-" ? readStdin() : pos.slice(1).join(" ");
       return { sent: await a.send(chat, need(text, "message text"), typeof flags.reply === "string" ? { reply: flags.reply } : {}) };
     }
     case "react":
       return { sent: await a.react(need(pos[0], "chat"), need(pos[1], "message id"), need(pos[2], "emoji")) };
     case "send-file": {
       const path = need(pos[1], "file path");
-      return { sent: await a.sendFile(need(pos[0], "chat"), new Uint8Array(readFileSync3(path)), { name: basename(path), ...typeof flags.caption === "string" ? { caption: flags.caption } : {} }) };
+      return { sent: await a.sendFile(need(pos[0], "chat"), new Uint8Array(readFileSync4(path)), { name: basename2(path), ...typeof flags.caption === "string" ? { caption: flags.caption } : {} }) };
     }
     case "get-file": {
       const f = await a.fetchFile(need(pos[0], "chat"), need(pos[1], "message id"));
@@ -20564,7 +21145,7 @@ async function dispatch(a, cmd, pos, flags) {
     case "reply": {
       const chat = typeof flags.chat === "string" ? flags.chat : a.lastChatRef();
       if (!chat) throw new Error("nothing to reply to yet: read or wait first, or pass --chat");
-      const text = typeof flags.file === "string" ? readFileSync3(flags.file, "utf8") : pos[0] === "-" ? readStdin() : pos.join(" ");
+      const text = typeof flags.file === "string" ? readFileSync4(flags.file, "utf8") : pos[0] === "-" ? readStdin() : pos.join(" ");
       return { sent: await a.send(chat, need(text.trim() ? text : void 0, "reply text (--file <path> or text)"), typeof flags.reply === "string" ? { reply: flags.reply } : {}) };
     }
     case "listen": {
