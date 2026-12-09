@@ -71,6 +71,8 @@ interface State {
   lastChat?: string;
   /** Listening mode (`listen start`): the Claude Code Stop hook keeps the session answering until then. */
   listen?: { until: number; chat?: string };
+  /** Invitations from untrusted logins that `wait` already handed over (ids), so it reports each once. */
+  reportedInvites?: string[];
 }
 
 export interface HistoryRecord {
@@ -843,6 +845,18 @@ export class Agent {
   listening(): { until: number; chat?: string } | undefined {
     const l = this.state.value.listen;
     return l && l.until > this.now() ? l : undefined;
+  }
+
+  /** Of these invitations, the ones not reported before; marks them reported. */
+  newlyReported<T extends { id: string }>(invs: T[]): T[] {
+    const seen = new Set(this.state.value.reportedInvites ?? []);
+    const fresh = invs.filter((i) => !seen.has(String(i.id)));
+    if (fresh.length) {
+      // Keep only ids still pending, plus the new ones: the list stays small.
+      this.state.value.reportedInvites = [...new Set([...invs.map((i) => String(i.id))])];
+      this.state.save();
+    }
+    return fresh;
   }
 
   setListening(l: { until: number; chat?: string } | undefined) {
