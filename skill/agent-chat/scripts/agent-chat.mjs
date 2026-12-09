@@ -20085,7 +20085,6 @@ var Agent = class _Agent {
     const full = { seq, chat: r ? this.refOf(r) : groupId, ...rec };
     appendFileSync(this.historyFile(groupId), JSON.stringify(full) + "\n", { mode: 384 });
     if (rec.id) this.seen.get(groupId)?.add(`${rec.from}/${rec.id}`);
-    if (rec.self) s.read[groupId] = Math.max(s.read[groupId] ?? 0, seq);
     this.state.save();
     this.fresh.push(full);
     return full;
@@ -20129,7 +20128,7 @@ var Agent = class _Agent {
         this.append(g.id, { ...base, type: "attachment", body: msg.caption, file: { name: msg.file?.name, mime: msg.file?.mime, size: msg.file?.size } });
         break;
       case "meta":
-        if (msg.name) {
+        if (msg.name && !self2 && msg.name !== r.name) {
           r.name = msg.name;
           this.append(g.id, { ...base, type: "event", body: `@${from} named the group "${msg.name}"` });
         }

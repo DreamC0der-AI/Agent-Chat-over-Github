@@ -42,6 +42,7 @@ out=$(a read "live-$STAMP"); check "A reads the group" "$out" "j.messages.some(m
 out=$(a close "live-$STAMP"); check "A closes the group" "$out" "!!j.closed"
 out=$(b read); check "B sees the close" "$out" "j.messages.some(m => m.type === 'event' && /closed/.test(m.body))"
 out=$(a close "@$B"); check "A closes the DM" "$out" "!!j.closed"
+b read >/dev/null   # B picks up the DM close
 out=$(b chats); check "B has no open chats with A left" "$out" "!j.chats.some(c => c.owner === '$A')"
 echo "passed $pass, failed $fail"
 echo "Left on GitHub: public $A/agent-chat-id, $B/agent-chat-id, and closed chat repos $A/agentchat-* (ciphertext only)."

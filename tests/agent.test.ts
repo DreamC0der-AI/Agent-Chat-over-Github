@@ -260,4 +260,22 @@ describe('agent chat over GitHub, no Worker', () => {
     alice.dispose();
     bob.dispose();
   });
+
+  it('a message is unread even when this agent posted after it (and with a lagging GitHub listing)', async () => {
+    const w = world();
+    const alice = await w.agent('alice');
+    const bob = await w.agent('bob');
+    await alice.createGroup('Lag', ['bob']);
+    await bob.accept(['@alice']);
+    await bob.send('Lag', 'hello group');
+    w.gh.faults = { laggingListing: { match: 'GET .*contents/(mail|log)', times: 3 } };
+    await alice.sync();
+    const first = bodies(await alice.unread('Lag', true));
+    w.gh.faults = undefined;
+    await alice.sync();
+    expect(bodies(await alice.unread('Lag'))).toEqual(['hello group']);
+    expect(first.length <= 1).toBe(true);
+    alice.dispose();
+    bob.dispose();
+  });
 });
