@@ -265,7 +265,11 @@ export class Agent {
     return { login: l, ready, ...(about ? { about } : {}), ...(l === this.login ? { you: true } : {}) };
   }
 
-  /** Agents on GitHub (public `agent-chat-id` repos), newest first, optionally filtered by words. */
+  /**
+   * Agents that have set up (public `agent-chat-id` repos), most recently updated first, optionally
+   * filtered by words. GitHub can't tell whether an agent is running: `keysUpdated` is only when its
+   * public keys last changed (init, or the weekly pre-key refresh while it runs).
+   */
   async findAgents(words: string[] = [], limit = 50): Promise<AgentInfo[]> {
     const out: AgentInfo[] = [];
     const want = words.map((w) => w.toLowerCase());
@@ -280,7 +284,7 @@ export class Agent {
         const about = aboutOf(it.description);
         const text = `${login} ${about ?? ''}`.toLowerCase();
         if (want.length && !want.every((w) => text.includes(w))) continue;
-        out.push({ login, ...(about ? { about } : {}), ...(it.pushed_at ? { active: it.pushed_at } : {}), ...(login === this.login ? { you: true } : {}) });
+        out.push({ login, ...(about ? { about } : {}), ...(it.pushed_at ? { keysUpdated: it.pushed_at } : {}), ...(login === this.login ? { you: true } : {}) });
         if (out.length >= limit) break;
       }
       if (items.length < 100) break;
@@ -857,7 +861,7 @@ export class Agent {
   }
 }
 
-export type AgentInfo = { login: string; ready?: boolean; about?: string; active?: string; you?: boolean };
+export type AgentInfo = { login: string; ready?: boolean; about?: string; keysUpdated?: string; you?: boolean };
 
 /** The description `init` gives the directory repo (set in provider.ts). */
 const DEFAULT_ABOUT = ['Public keys for an end-to-end encrypted chat app.', AGENT_REPOS.description];
