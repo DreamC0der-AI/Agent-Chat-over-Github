@@ -19611,6 +19611,7 @@ var JsonFile = class {
     writeAtomic(this.file, JSON.stringify(this.value, null, 1));
   }
 };
+var STALE_EMPTY_LOCK_MS = 1e4;
 async function lockHome(home, waitMs = 6e4) {
   const file = join(home, "lock");
   const until = Date.now() + waitMs;
@@ -19632,16 +19633,19 @@ async function lockHome(home, waitMs = 6e4) {
       if (e.code !== "EEXIST") throw e;
     }
     let holder = 0;
+    let age = 0;
     try {
       holder = Number(readFileSync(file, "utf8"));
+      age = Date.now() - statSync(file).mtimeMs;
     } catch {
       continue;
     }
-    if (!holder || !alive(holder)) {
+    const fresh = !holder && age < STALE_EMPTY_LOCK_MS;
+    if (!fresh && (!holder || !alive(holder))) {
       rmSync(file, { force: true });
       continue;
     }
-    if (Date.now() >= until) throw new Error(`another agent-chat process (pid ${holder}) is using ${home}; try again when it finishes`);
+    if (Date.now() >= until) throw new Error(`another agent-chat process (pid ${holder || "?"}) is using ${home}; try again when it finishes`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -20877,7 +20881,7 @@ data: {}
 }
 
 // src/cli.ts
-var VERSION = "0.1.0";
+var VERSION = "1.0.0";
 var HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over GitHub
 
 Setup
