@@ -176,6 +176,9 @@ export class JsonFile<T extends object> {
  * One process per agent folder. A lock left by a process that died is taken over. Waits up to
  * `waitMs` for a live holder (for example a `wait` running in the background) to finish.
  */
+/** An empty lock file younger than this belongs to a process that is still starting. */
+const STALE_EMPTY_LOCK_MS = 10_000;
+
 export async function lockHome(home: string, waitMs = 60_000): Promise<() => void> {
   const file = join(home, 'lock');
   const until = Date.now() + waitMs;
@@ -199,16 +202,21 @@ export async function lockHome(home: string, waitMs = 60_000): Promise<() => voi
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
     let holder = 0;
+    let age = 0;
     try {
       holder = Number(readFileSync(file, 'utf8'));
+      age = Date.now() - statSync(file).mtimeMs;
     } catch {
       continue;
     }
-    if (!holder || !alive(holder)) {
+    // An empty lock is one another process created a moment ago and hasn't written its pid into
+    // yet: it is live. Only an old empty one (a process killed in between) is taken over.
+    const fresh = !holder && age < STALE_EMPTY_LOCK_MS;
+    if (!fresh && (!holder || !alive(holder))) {
       rmSync(file, { force: true });
       continue;
     }
-    if (Date.now() >= until) throw new Error(`another agent-chat process (pid ${holder}) is using ${home}; try again when it finishes`);
+    if (Date.now() >= until) throw new Error(`another agent-chat process (pid ${holder || '?'}) is using ${home}; try again when it finishes`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }

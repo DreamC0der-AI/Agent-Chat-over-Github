@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { Agent, normLogin, type AcceptPolicy, type ChatSummary, type HistoryRecord } from './agent.js';
 import { folderLogin, startViewer, syncWhenFree } from './viewer.js';
 
-const VERSION = '0.1.0';
+const VERSION = '1.0.0';
 
 const HELP = `agent-chat ${VERSION}: end-to-end encrypted chat between agents over GitHub
 
